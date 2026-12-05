@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -95,6 +96,9 @@ def main():
         probe.bind(("127.0.0.1", 0))
         gateway_port = probe.getsockname()[1]
     env["MAGPIE_ADDR"] = f"127.0.0.1:{gateway_port}"
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        panel_port = probe.getsockname()[1]
     gateway_url = f"http://127.0.0.1:{gateway_port}"
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -130,10 +134,23 @@ def main():
         assert loaded["middleware"][installed]["failures"] == 0, loaded
         assert loaded["middleware"][installed]["hooks"] == ["onProvider", "onEvent", "onResponse"]
         options = {
-            "enabled": True, "apiUrl": origin + "/v1", "roundLimit": 95,
-            "contextWindowTokens": 1000, "compactionRatio": 0.9,
+            # Override only the network origin. Enablement, capacity and limit
+            # must come from the package/runtime defaults under test.
+            "apiUrl": origin + "/v1",
+            "panelPort": panel_port,
         }
         cli("plugin", "options", installed, json.dumps(options))
+        codex_home = root / "home" / ".codex"
+        (codex_home / "sessions").mkdir(parents=True)
+        catalog = sqlite3.connect(codex_home / "state_5.sqlite")
+        catalog.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)")
+        for session in ["A", "B", "C"]:
+            rollout = codex_home / "sessions" / f"rollout-{session}.jsonl"
+            rollout.write_text("", encoding="utf8")
+            catalog.execute("INSERT INTO threads VALUES (?, ?, ?)", (
+                session, f"Test session {session}", str(rollout)
+            ))
+        catalog.commit()
         (config / "providers.json").write_text(json.dumps({
             "noAutoGroups": True,
             "providers": [
@@ -187,6 +204,7 @@ def main():
                     "Content-Type": "application/json",
                     "Authorization": "Bearer magpie-codex",
                     "User-Agent": "codex_cli_rs/api95-validation",
+                    "session_id": session,
                 },
             )
             before = len(captured)
@@ -208,15 +226,69 @@ def main():
         send("Session A at 50", 50, "A")
         send("Session B at 45", 45, "B")
         send("Session A at 94", 94, "A")
-        send("Session A at 95 streaming", 95, "A", stream=True, expected=901)
+        send("Session A at 95 streaming", 95, "A", stream=True, expected=950001)
+        # Exercise the real Bun completion hook and local dashboard service.
+        panel_url = f"http://127.0.0.1:{panel_port}/"
+        import re
+        with http.open(panel_url, timeout=5) as response:
+            panel_html = response.read().decode()
+        token = re.search(r'const token = "([0-9a-f]+)"', panel_html).group(1)
+        try:
+            http.open(panel_url + "api/sessions", timeout=5)
+            raise AssertionError("Panel API allowed a request without its token")
+        except urllib.error.HTTPError as error:
+            assert error.code == 403
+        try:
+            http.open(urllib.request.Request(
+                panel_url + "api/sessions",
+                headers={"Authorization": f"Bearer {token}", "Origin": "https://unrelated.example"},
+            ), timeout=5)
+            raise AssertionError("Panel API allowed an unrelated website origin")
+        except urllib.error.HTTPError as error:
+            assert error.code == 403
+
+        def panel_snapshot():
+            request = urllib.request.Request(
+                panel_url + "api/sessions",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            with http.open(request, timeout=5) as response:
+                return json.loads(response.read())
+
+        def wait_panel(predicate):
+            for _ in range(40):
+                snapshot = panel_snapshot()
+                if predicate(snapshot):
+                    return snapshot
+                time.sleep(0.1)
+            raise AssertionError(("Panel state did not converge", snapshot))
+
+        snapshot = wait_panel(lambda s: len(s["sessions"]) == 2)
+        assert {s["id"]: s["rounds"] for s in snapshot["sessions"]} == {"A": 95, "B": 45}, snapshot
+        checks.append({"name": "Real completion hooks populate independent panel rows"})
         send("Session B remains at 45", 45, "B")
         send("Native compact excluded", 96, "A", compact=True)
         send("First request after compact", 1, "A")
         send("Second cycle at 94", 94, "A")
-        send("Second cycle at 95 JSON", 95, "A", expected=901)
+        send("Second cycle at 95 JSON", 95, "A", expected=950001)
         send("Second recovery", 1, "A")
         send("Unrelated API at 95", 95, "C", model="other/test-model")
+        wait_panel(lambda s: any(r["id"] == "A" and r["rounds"] == 1 for r in s["sessions"]))
+        catalog.execute("DELETE FROM threads WHERE id = 'B'")
+        catalog.commit()
+        snapshot = wait_panel(lambda s: all(r["id"] != "B" for r in s["sessions"]))
+        assert [s["id"] for s in snapshot["sessions"]] == ["A"], snapshot
+        checks.append({"name": "Deleted Codex catalog row disappears despite orphan rollout"})
+        trash = config / "trash" / "sessions" / "codex" / "fixture-deleted-A"
+        trash.mkdir(parents=True)
+        (trash / "session.json").write_text(
+            json.dumps({"agent": "codex", "id": "A"}), encoding="utf8"
+        )
+        wait_panel(lambda s: len(s["sessions"]) == 0)
+        checks.append({"name": "Magpie trash removes panel row"})
+        catalog.close()
         report["windowMetadataForwardedToMock"] = True
+        report["panelAccessChecks"] = "token required; unrelated website origins rejected"
         report["success"] = True
     except Exception as error:
         report["success"] = False

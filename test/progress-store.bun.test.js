@@ -1,0 +1,99 @@
+import { test, expect } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createProgressStore, progressFromReply } from "../src/progress-store.js";
+
+test("collect only successful local matched response metadata with an explicit identity", () => {
+  const reply = { usage: { x_magpie_xingchi_progress: { version: 1, rounds: 42, limit: 95, signalSent: false } } };
+  const ctx = { success: true, origin: "local", session: "session-a" };
+  expect(progressFromReply(reply, ctx).rounds).toBe(42);
+  expect(progressFromReply(reply, { ...ctx, origin: "remote" })).toBeNull();
+  expect(progressFromReply(reply, { ...ctx, session: "" })).toBeNull();
+  expect(progressFromReply({}, ctx)).toBeNull();
+  expect(progressFromReply(reply, { ...ctx, success: false })).toBeNull();
+});
+
+test("distinct sessions, early compaction, deletion and archive stay consistent", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xingchi-panel-test-"));
+  try {
+    const dataDirectory = join(root, "magpie");
+    const codexHome = join(root, "codex");
+    const sessions = join(codexHome, "sessions");
+    await mkdir(sessions, { recursive: true });
+    const database = join(codexHome, "state_5.sqlite");
+    const db = new Database(database);
+    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT, archived INTEGER)");
+    for (const id of ["session-a", "session-b"]) {
+      const path = join(sessions, `rollout-${id}.jsonl`);
+      await writeFile(path, "");
+      db.query("INSERT INTO threads VALUES (?, ?, ?, 0)").run(id, `Title ${id}`, path);
+    }
+    const store = createProgressStore({ dataDirectory, codexHome });
+    const row = (id, rounds, observedAt) => ({ id, rounds, limit: 95, observedAt, updatedAt: observedAt, signalSent: rounds >= 95 });
+    await Promise.all([store.record(row("session-a", 50, 100)), store.record(row("session-b", 45, 100))]);
+    expect((await store.snapshot(true)).sessions.map(s => s.rounds).sort()).toEqual([45, 50]);
+    await store.record(row("session-a", 1, 200));
+    await store.record(row("session-a", 55, 150));
+    expect((await store.snapshot(true)).sessions.find(s => s.id === "session-a").rounds).toBe(1);
+    // Catalog deletion must remove the row even with an orphan rollout present.
+    db.query("DELETE FROM threads WHERE id = ?").run("session-a");
+    expect((await store.snapshot(true)).sessions.map(s => s.id)).toEqual(["session-b"]);
+    const restored = createProgressStore({ dataDirectory, codexHome });
+    expect((await restored.snapshot(true)).sessions.map(s => s.id)).toEqual(["session-b"]);
+    db.query("UPDATE threads SET archived = 1 WHERE id = ?").run("session-b");
+    expect((await store.snapshot(true)).sessions).toHaveLength(1);
+    const trash = join(dataDirectory, "trash", "sessions", "codex", "deleted-b");
+    await mkdir(trash, { recursive: true });
+    await writeFile(join(trash, "session.json"), JSON.stringify({ agent: "codex", id: "session-b" }));
+    expect((await store.snapshot(true)).sessions).toHaveLength(0);
+    db.close();
+    const state = JSON.parse(await readFile(store.path, "utf8"));
+    expect(state.sessions).toEqual([]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("unreadable catalogs preserve prior rows and report a synchronization warning", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xingchi-panel-error-"));
+  try {
+    const codexHome = join(root, "codex");
+    await mkdir(codexHome);
+    const database = join(codexHome, "state_5.sqlite");
+    const db = new Database(database);
+    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)");
+    db.query("INSERT INTO threads VALUES ('session-a', 'A', '')").run();
+    db.close();
+    const store = createProgressStore({ dataDirectory: join(root, "data"), codexHome });
+    await store.record({ id: "session-a", rounds: 7, limit: 95, updatedAt: 1, observedAt: 1 });
+    expect((await store.snapshot(true)).sessions).toHaveLength(1);
+    await writeFile(database, "not a sqlite database");
+    const snapshot = await store.snapshot(true);
+    expect(snapshot.sessions).toHaveLength(1);
+    expect(snapshot.warning).not.toBe("");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rollout-only sessions disappear after their file is deleted, unknown identities stay hidden", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xingchi-panel-files-"));
+  try {
+    const codexHome = join(root, "codex");
+    const path = join(codexHome, "sessions", "rollout-file-session.jsonl");
+    await mkdir(join(codexHome, "sessions"), { recursive: true });
+    await writeFile(path, "");
+    const store = createProgressStore({ dataDirectory: join(root, "magpie"), codexHome });
+    for (const id of ["file-session", "unmatched"]) {
+      await store.record({ id, rounds: 12, limit: 95, updatedAt: 1, observedAt: 1 });
+    }
+    expect((await store.snapshot(true)).sessions.map(s => s.id)).toEqual(["file-session"]);
+    expect((await store.snapshot(true)).pending).toBe(1);
+    await rm(path);
+    expect((await store.snapshot(true)).sessions).toHaveLength(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

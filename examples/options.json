@@ -4,6 +4,6 @@
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 95,
-  "contextWindowTokens": 256000,
+  "contextWindowTokens": 1000000,
   "compactionRatio": 0.95
 }

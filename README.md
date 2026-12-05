@@ -2,7 +2,7 @@
 
 Trigger native Codex compaction every 95 assistant/tool response rounds in each context window when Magpie's selected upstream API matches `https://api.xingchiapi.com/v1`. Compaction requests are excluded from the count. After compaction, the new context window starts a fresh cycle, so the next 95 rounds trigger another compaction.
 
-The plugin matches the upstream API origin rather than the model name. It is disabled by default and requires the context capacity used by Codex/Magpie to be configured.
+The plugin matches the upstream API origin. Version 0.1.1 enables protection on installation, with a 95-round limit, a 1,000,000-token capacity preset and a 950,001-token compaction signal. This preset fits the 700,000-token client threshold used by this project.
 
 ## API matching
 
@@ -16,7 +16,7 @@ Add the local directory in Magpie's plugin page, or run in PowerShell:
 magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
 ```
 
-Then set these options in **Plugins → Installed → Save Xingchi API 95 → Options**. Replace `contextWindowTokens` with the effective context capacity used by Codex/Magpie for the model:
+Installation uses the defaults immediately. To override them, save these options in **Plugins → Installed → Save Xingchi API 95 → Options**. A client threshold at or above 950,001 requires a higher signal through the capacity or ratio setting:
 
 ```json
 {
@@ -25,7 +25,7 @@ Then set these options in **Plugins → Installed → Save Xingchi API 95 → Op
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 95,
-  "contextWindowTokens": 256000,
+  "contextWindowTokens": 1000000,
   "compactionRatio": 0.95
 }
 ```
@@ -33,10 +33,10 @@ Then set these options in **Plugins → Installed → Save Xingchi API 95 → Op
 To set options with the Magpie CLI:
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","agents":["codex"],"protocols":["responses"],"roundLimit":95,"contextWindowTokens":256000,"compactionRatio":0.95}'
+magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","agents":["codex"],"protocols":["responses"],"roundLimit":95,"contextWindowTokens":1000000,"compactionRatio":0.95}'
 ```
 
-Ensure `floor(contextWindowTokens × compactionRatio) + 1` is above Codex's current auto-compaction threshold. Otherwise the client may not receive a compaction signal when the round limit is reached. The example `256000` and `0.95` produce a client signal of `243201` tokens. This changes only the completion usage total sent to Codex to trigger compaction; the upstream request and response are not changed.
+Ensure `floor(contextWindowTokens × compactionRatio) + 1` is above Codex's current auto-compaction threshold. Otherwise the client may not receive a compaction signal when the round limit is reached. The example `1000000` and `0.95` produce a client signal of `950001` tokens. This changes only the completion usage total sent to Codex to trigger compaction; the upstream request and response are not changed.
 
 Disable the older `magpie-save-xingchi-100` plugin if it is also enabled, to avoid duplicate compaction signals.
 
@@ -44,34 +44,48 @@ Disable the older `magpie-save-xingchi-100` plugin if it is also enabled, to avo
 
 The plugin counts assistant messages and tool calls in the current request's `input`, then includes the pending response. Reasoning-only history uses the reference project's conservative correction. There is no shared counter across requests. Session A's 50 rounds and session B's 45 rounds remain separate even when they share an API key, model, or window ID. After compaction, the shortened history starts the next cycle. Repeating identical history does not increase the count.
 
+## Session progress panel
+
+Version 0.2.0 adds a sidebar page and a **Settings → Plugins** panel. Each row shows a local Codex session's title, ID, latest completed Xingchi history count, limit, signal state and response time. The view refreshes every two seconds and supports search.
+
+Only successful matched local requests observed after installation are recorded. The panel associates them with the read-only Codex catalog (`$CODEX_HOME/state_*.sqlite`), rollout files under `sessions` and `archived_sessions`, and Magpie's session trash manifests. Catalog deletion or moving a session to Magpie's trash removes its row at the next synchronization. Archiving preserves it. Read errors retain existing rows with a warning. Unknown session identities remain pending until a local session can be matched. Remote/WSL session stores require an instance in the corresponding environment.
+
+After early compaction, the next completed Xingchi response updates the displayed history count. “Signal sent” reports the plugin's signal, not confirmed client compaction.
+
 The 95-round guard count can include several tool calls from one response. It differs from user-message count and accumulated HTTP requests, and does not establish a universal Xingchi limit. Full Responses history is required. Requests containing only incremental history or `previous_response_id` cannot provide an accurate count.
 
 Run local checks with:
 
 ```powershell
 npm test
+npm run test:panel
 npm run pack:check
 ```
 
-Validation on Windows with Magpie `0.1.5655` includes 11 checks against isolated local mock upstreams. These cover independent 50/45-round histories, 94/95 boundaries, streaming and JSON signals, compaction exclusions, two shortened-history recoveries, and unrelated APIs. A live Codex client still needs an effective automatic-compaction threshold below the signal. A full 95-round Xingchi conversation and two real client compactions have not been validated. See [verification](docs/VERIFICATION.md).
+Validation on Windows with Magpie `0.1.5655` includes 14 checks against isolated local mock upstreams. These cover independent histories, boundaries, streaming/JSON signals, compaction exclusions, shortened-history recoveries, unrelated APIs, actual completion hooks populating the panel, and catalog/trash deletion. A full 95-round Xingchi conversation and two real client compactions have not been validated. See [verification](docs/VERIFICATION.md).
 
 ## Options
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `enabled` | `false` | Set to `true` to enable the plugin. |
+| `enabled` | `true` | Enabled on installation; set to `false` to disable. |
 | `apiUrl` | `https://api.xingchiapi.com/v1` | Upstream API origin to match; path is ignored. |
 | `agents` | `["codex"]` | Only Codex is matched by default. |
 | `protocols` | `["responses"]` | Only Responses is matched by default. |
 | `roundLimit` | `95` | Response round threshold for each post-compaction window. |
-| `contextWindowTokens` | `0` | Required: set the context capacity active in Codex. |
+| `contextWindowTokens` | `1000000` | Capacity preset used to calculate the client signal. |
 | `compactionRatio` | `0.95` | Ratio used to create the client-side compaction signal. |
 | `compactionPrompt` | Codex default prompt | Identifies native compaction requests so they are excluded from counting. |
+| `panelPort` | `3498` | Loopback dashboard service port. |
 
-The plugin examines request history and completion replies without persisting them or reading API keys. It makes no additional network requests. At the threshold it raises the client-visible `usage.total_tokens`, records the original under `usage.x_magpie_context_guard.actual_total_tokens`, and preserves the input/output token fields.
+The middleware examines request history and replies. The dashboard persists only session ID, title, rollout path, counts, signal state and timestamps in `<Magpie data>/xingchi-api-95/progress.json`, capped at 512 entries. Message bodies and API keys are not persisted. The local catalog and rollout paths are read to match titles and deletions. Its token-protected service listens only on loopback.
+
+At the threshold the middleware raises client-visible `usage.total_tokens`, records the original under `usage.x_magpie_context_guard.actual_total_tokens`, and preserves the input/output fields. Matched replies also carry `usage.x_magpie_xingchi_progress` for the completion observer.
 
 ## GitHub distribution
 
 Keep `package.json` and `src/` at the repository root, then install the published repository with `magpie plugin add github:OWNER/magpie-save-xingchi-api-95`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for commands.
 
 Adapted from [Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100) under MIT. Middleware follows the [Magpie plugin documentation](https://usemagpie.ai/docs/zh/plugins), using synchronous JavaScript and request-local `ctx.state`.
+
+When upgrading from 0.1.0, previously saved explicit options still apply. Clear old overrides with `magpie plugin options github:linxiazhixi/magpie-save-xingchi-api-95 off` to use the new defaults, or save the updated options above.

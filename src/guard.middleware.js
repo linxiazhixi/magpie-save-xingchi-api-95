@@ -21,12 +21,20 @@ export function onProvider(body, ctx) {
   if (guard) return body;
 }
 
-function signal(response, ctx) {
+function annotate(response, ctx) {
   const guard = ctx.state.contextGuard;
   const signalTokens = compactionSignalTokens(ctx.options);
-  if (!guard?.trigger || !signalTokens || response?.status !== "completed" || !response.usage) return;
+  if (!guard || !signalTokens || response?.status !== "completed" || !response.usage) return;
+  response.usage.x_magpie_xingchi_progress = {
+    version: 1,
+    rounds: guard.requests,
+    limit: optionsOf(ctx.options).roundLimit,
+    signalSent: false,
+  };
   const actualTotal = response.usage.total_tokens;
-  if (typeof actualTotal !== "number" || actualTotal >= signalTokens) return;
+  if (!guard.trigger || !signalTokens || typeof actualTotal !== "number") return response;
+  response.usage.x_magpie_xingchi_progress.signalSent = true;
+  if (actualTotal >= signalTokens) return response;
   response.usage.total_tokens = signalTokens;
   response.usage.x_magpie_context_guard = {
     reason: "configured_api_round_limit",
@@ -38,9 +46,9 @@ function signal(response, ctx) {
 }
 
 export function onEvent(event, ctx) {
-  if (event.type === "response.completed" && signal(event.response, ctx)) return event;
+  if (event.type === "response.completed" && annotate(event.response, ctx)) return event;
 }
 
 export function onResponse(response, ctx) {
-  if (ctx.status >= 200 && ctx.status < 300) return signal(response, ctx);
+  if (ctx.status >= 200 && ctx.status < 300) return annotate(response, ctx);
 }

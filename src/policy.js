@@ -1,10 +1,10 @@
 export const DEFAULTS = Object.freeze({
-  enabled: false,
+  enabled: true,
   apiUrl: "https://api.xingchiapi.com/v1",
   agents: ["codex"],
   protocols: ["responses"],
   roundLimit: 95,
-  contextWindowTokens: 0,
+  contextWindowTokens: 1000000,
   compactionRatio: 0.95,
   compactionPrompt: "You are performing a CONTEXT CHECKPOINT COMPACTION."
 });
@@ -21,12 +21,12 @@ export function optionsOf(options = {}) {
     : DEFAULTS.roundLimit;
   const contextWindowTokens = Number.isSafeInteger(options.contextWindowTokens) && options.contextWindowTokens > 0
     ? options.contextWindowTokens
-    : 0;
+    : options.contextWindowTokens === undefined ? DEFAULTS.contextWindowTokens : 0;
   const ratio = typeof options.compactionRatio === "number" && options.compactionRatio > 0 && options.compactionRatio < 1
     ? options.compactionRatio
     : DEFAULTS.compactionRatio;
   return {
-    enabled: options.enabled === true,
+    enabled: options.enabled === undefined ? DEFAULTS.enabled : options.enabled === true,
     apiUrl: typeof options.apiUrl === "string" ? options.apiUrl.trim() : DEFAULTS.apiUrl,
     agents: strings(options.agents, DEFAULTS.agents),
     protocols: strings(options.protocols, DEFAULTS.protocols),

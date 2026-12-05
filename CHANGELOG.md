@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+- Add a Xingchi session progress page and a Settings → Plugins panel.
+- Display each matched local Codex session's latest completed history rounds, limit, signal status and response time.
+- Synchronize removal using Codex's read-only session catalog, rollout files and Magpie session trash.
+- Preserve archived sessions and retain existing rows with a warning when the catalog cannot be read.
+- Persist only local display metadata, independent of the stateless compaction calculation.
+- Add session-deletion regression tests, real Magpie completion-hook validation and sandboxed UI checks.
+
+## 0.1.1
+
+- Enable Xingchi protection by default with a 1,000,000-token context preset and a 950,001-token compaction signal.
+- Use the same defaults when no Options object is supplied, while respecting an explicit disable or context override.
+- Verify default enablement and capacity through the installed package in isolated Magpie.
+
 ## 0.1.0
 
 - Add API-origin matching for `https://api.xingchiapi.com/v1` instead of model-name matching.

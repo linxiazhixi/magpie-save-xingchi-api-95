@@ -37,10 +37,10 @@ magpie plugin add github:YOUR_NAME/magpie-save-xingchi-api-95
 
 仓库代码即可安装，npm 发布和 GitHub Release 都不是这个安装方式的前提。若要固定某个 Git ref，可以在来源后加 `#v0.1.0` 或提交号，前提是仓库存在该 ref。
 
-在插件 Options 中保存配置。`contextWindowTokens` 必须改为当前客户端的有效容量，信号需要高于客户端自动压缩阈值。
+v0.1.1 安装后默认启用，预设容量为 100 万，压缩信号为 950001。低于该信号的客户端自动压缩阈值可直接使用。下面的 Options 命令仅在需要覆盖默认值时执行。
 
 ```powershell
-magpie plugin options github:YOUR_NAME/magpie-save-xingchi-api-95 '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","roundLimit":95,"contextWindowTokens":256000,"compactionRatio":0.95}'
+magpie plugin options github:YOUR_NAME/magpie-save-xingchi-api-95 '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","roundLimit":95,"contextWindowTokens":1000000,"compactionRatio":0.95}'
 magpie plugin list --json
 ```
 

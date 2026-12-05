@@ -6,7 +6,10 @@ The package was loaded by an isolated Windows Magpie `0.1.5655` instance. An exe
 
 ## Checks
 
-- Node syntax checks and 9 regression tests.
+- Node syntax checks and 11 middleware regression tests.
+- Four Bun store tests covering identity filtering, out-of-order responses,
+  early compaction, persistence, catalog deletion, file deletion, archive,
+  trash and read failures.
 - Installation of the npm-packed source into the isolated Magpie instance.
 - Two independent request histories at 50 and 45 rounds.
 - No signal at 94 history rounds and a signal at 95.
@@ -15,6 +18,10 @@ The package was loaded by an isolated Windows Magpie `0.1.5655` instance. An exe
 - Two subsequent shortened-history windows return to a low count.
 - A different API origin remains unaffected at 95 history rounds.
 - Upstream input text preserved.
+- Actual Magpie Bun completion callbacks populate the per-session panel.
+- Codex catalog deletion removes a row even when an orphan rollout exists.
+- A Magpie trash manifest removes the corresponding row.
+- Token-free API reads and unrelated website origins are rejected.
 
 The isolated host initially exposed a runtime mismatch: its middleware runtime had no global `URL` constructor, although Node tests passed. Origin normalization now uses plain JavaScript compatible with the tested host. No Node API or process-global counter is used in the middleware.
 
@@ -29,6 +36,18 @@ python scripts/verify-magpie.py --binary "D:\magpie\magpie.exe" --bun "C:\Users\
 ```
 
 Reports are written under ignored `evidence/`. The script substitutes a local API origin for the real Xingchi origin. It performs requests with synthetic histories, rather than 190 live provider calls.
+
+Version 0.1.1 was also checked using only an API-origin override. Enablement,
+the 95-round limit, the 1,000,000-token capacity preset and the 950,001-token
+signal came from the new defaults. Explicit saved options still override them.
+
+Version 0.2.0 extends the host script to 14 checks and adds the local panel
+service. Browser checks cover desktop and 420px layouts, title search, sandboxed
+`allow-scripts` iframes, and automatic disappearance after deleting a fixture
+catalog row. Preview screenshots under `evidence/` use synthetic session data.
+The source catalog is opened read-only. Neither a locked catalog nor an I/O
+failure is interpreted as a successful empty listing. The panel lists only
+requests it observed after this version was installed.
 
 ## Limits
 

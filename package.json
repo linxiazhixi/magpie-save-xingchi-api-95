@@ -1,11 +1,12 @@
 {
   "name": "magpie-save-xingchi-api-95",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Trigger native Codex compaction every 95 response rounds when the selected upstream API matches Xingchi.",
   "type": "module",
+  "main": "./src/plugin-host.js",
   "files": [
-    "src/policy.js",
-    "src/guard.middleware.js",
+    "src/",
+    "ui/",
     "README.md",
     "README.zh-CN.md",
     "LICENSE",
@@ -19,25 +20,37 @@
   "license": "MIT",
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/*.test.js",
-    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/*.test.js",
+    "test": "node --test test/guard.test.js",
+    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/guard.test.js",
+    "test:panel": "bun test test/progress-store.bun.test.js",
     "pack:check": "npm pack --dry-run --ignore-scripts"
   },
   "magpie": {
     "name": "Save Xingchi API 95",
     "summary": {
-      "en": "Match the upstream API origin and signal Codex compaction at 95 assistant/tool history rounds. Disabled until configured.",
-      "zh": "匹配实际上游 API 来源，当前会话历史达到 95 个助手/工具轮次时发出 Codex 压缩信号。默认关闭，配置后生效。"
+      "en": "Enabled by default for Xingchi API. Signal Codex compaction at 95 assistant/tool history rounds with a 1M context preset.",
+      "zh": "安装后默认启用星驰 API 保护，95 个助手/工具历史轮次发出压缩信号，预设上下文容量 100 万。"
     },
     "middleware": "./src/guard.middleware.js",
+    "hooks": "./src/progress.hooks.js",
+    "page": {
+      "title": "Xingchi Sessions",
+      "titles": {"zh": "星驰会话轮次"},
+      "file": "ui/panel.html",
+      "service": {"port": 3498, "option": "panelPort"}
+    },
+    "panels": [
+      {"slot": "settings", "title": "Xingchi Sessions", "titles": {"zh": "星驰会话轮次"}, "file": "ui/panel.html"}
+    ],
     "options": {
-      "enabled": false,
+      "enabled": true,
       "apiUrl": "https://api.xingchiapi.com/v1",
       "agents": ["codex"],
       "protocols": ["responses"],
       "roundLimit": 95,
-      "contextWindowTokens": 0,
+      "contextWindowTokens": 1000000,
       "compactionRatio": 0.95,
+      "panelPort": 3498,
       "compactionPrompt": "You are performing a CONTEXT CHECKPOINT COMPACTION."
     }
   }

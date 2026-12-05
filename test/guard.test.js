@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { apiOrigin, compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "../src/policy.js";
-import { onProvider, onEvent, onResponse } from "../src/guard.middleware.js";
+import { onProvider, onEvent as completedEvent, onResponse } from "../src/guard.middleware.js";
+
+function onEvent(event, ctx) {
+  completedEvent(event, ctx);
+  return event.response?.usage?.x_magpie_context_guard ? event : undefined;
+}
 
 const options = optionsOf({
   enabled: true,
@@ -34,20 +39,49 @@ function completed() {
   return { type: "response.completed", response: { status: "completed", usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } } };
 }
 
-test("defaults are disabled and target the Xingchi API origin", () => {
-  assert.equal(optionsOf().enabled, false);
+test("defaults enable Xingchi protection without saved options and allow explicit overrides", () => {
+  assert.equal(optionsOf().enabled, true);
+  assert.equal(optionsOf().contextWindowTokens, 1000000);
+  assert.equal(compactionSignalTokens(), 950001);
+  assert.equal(optionsOf({ enabled: false }).enabled, false);
+  assert.equal(optionsOf({ contextWindowTokens: 0 }).contextWindowTokens, 0);
   assert.equal(optionsOf().roundLimit, 95);
   assert.equal(optionsOf().apiUrl, "https://api.xingchiapi.com/v1");
   assert.equal(apiOrigin("https://api.xingchiapi.com/v1"), "https://api.xingchiapi.com");
   assert.equal(apiOrigin("https://api.xingchiapi.com:443/v1/"), "https://api.xingchiapi.com");
   assert.equal(apiOrigin("https://api.xingchiapi.com.evil.test/v1"), "https://api.xingchiapi.com.evil.test");
   assert.equal(apiOrigin("not a URL"), "");
-  assert.equal(matchesApi(request(), ctx({ options: optionsOf() }), optionsOf()), false);
+  assert.equal(matchesApi(request(), ctx({ options: undefined }), undefined), true);
+  assert.equal(matchesApi(request(), ctx(), { enabled: false }), false);
   assert.equal(matchesApi(request(), ctx({ provider: { origin: "https://other.example" } }), options), false);
   assert.equal(matchesApi(request(), ctx({ provider: undefined }), options), false);
   assert.equal(matchesApi(request(), ctx({ agent: "opencode" }), options), false);
   assert.equal(matchesApi(request(), ctx({ protocol: "chat" }), options), false);
   assert.equal(matchesApi({ ...request(), model: "other" }, ctx(), options), true);
+});
+
+test("installed package defaults and runtime defaults agree at the 95-round boundary", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.deepEqual(optionsOf(manifest.magpie.options), optionsOf());
+  for (const savedOptions of [undefined, manifest.magpie.options]) {
+    const c = ctx({ options: savedOptions });
+    onProvider(request(93), c);
+    assert.equal(onEvent(completed(), c), undefined);
+    onProvider(request(94), c);
+    assert.equal(onEvent(completed(), c).response.usage.total_tokens, 950001);
+  }
+});
+
+test("matched responses expose the same round count to the panel below the limit", () => {
+  const c = ctx();
+  onProvider(request(0), c);
+  const event = completed();
+  assert.equal(completedEvent(event, c), event);
+  assert.deepEqual(event.response.usage.x_magpie_xingchi_progress, {
+    version: 1, rounds: 1, limit: 3, signalSent: false,
+  });
+  assert.equal(event.response.usage.total_tokens, 12);
 });
 
 test("compaction requests are excluded by path, metadata, trigger, and prompt", () => {
