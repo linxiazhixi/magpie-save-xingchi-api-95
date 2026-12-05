@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Recognize desktop WebView2 `wails.localhost` origins when opening the local dashboard.
+- Add entry-script regression tests for desktop, loopback, configured ports and remote service proxies.
+- Replace the circular remote-window message with a specific missing-proxy explanation.
+
 ## 0.2.0
 
 - Add a Xingchi session progress page and a Settings → Plugins panel.

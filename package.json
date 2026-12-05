@@ -1,6 +1,6 @@
 {
   "name": "magpie-save-xingchi-api-95",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Trigger native Codex compaction every 95 response rounds when the selected upstream API matches Xingchi.",
   "type": "module",
   "main": "./src/plugin-host.js",
@@ -20,8 +20,8 @@
   "license": "MIT",
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/guard.test.js",
-    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/guard.test.js",
+    "test": "node --test test/guard.test.js test/panel-boot.test.js",
+    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/guard.test.js test/panel-boot.test.js",
     "test:panel": "bun test test/progress-store.bun.test.js",
     "pack:check": "npm pack --dry-run --ignore-scripts"
   },

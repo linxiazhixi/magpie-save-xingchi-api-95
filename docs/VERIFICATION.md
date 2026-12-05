@@ -49,6 +49,13 @@ The source catalog is opened read-only. Neither a locked catalog nor an I/O
 failure is interpreted as a successful empty listing. The panel lists only
 requests it observed after this version was installed.
 
+Version 0.2.1 adds four entry-script regression tests (15 Node tests total).
+The previous browser test entered the dashboard directly and missed the
+desktop WebView2 bootstrap origin. The corrected bootstrap was exercised
+from `http://wails.localhost` with the bridge's desktop response. It reached
+the loopback dashboard and rendered an existing local session at 2/95.
+The 4 Bun tests and 14 isolated-host checks also passed.
+
 ## Limits
 
 The tests verify the Magpie middleware's client-visible signal, not the full Codex automatic-compaction lifecycle. No live Xingchi account limit or two real Codex compactions were validated.

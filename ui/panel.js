@@ -6,8 +6,12 @@
     let service = magpie.service;
     if (!service) {
       const host = location.hostname.toLowerCase();
-      if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(host)) {
-        document.getElementById("status").textContent = "远程窗口请从侧栏打开「星驰会话轮次」页面。";
+      // Desktop WebView2 serves Magpie under wails.localhost. It is a
+      // local app origin, just like localhost, rather than a remote server.
+      const local = !host || host === "localhost" || host.endsWith(".localhost") ||
+        host === "::1" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
+      if (!local) {
+        document.getElementById("status").textContent = "当前 Magpie 未提供远程面板服务地址，请检查 Magpie 版本及页面服务设置。";
         return;
       }
       service = `http://127.0.0.1:${port}/`;
