@@ -1,15 +1,11 @@
-export const MARKER = "x-magpie-context-guard";
 export const DEFAULTS = Object.freeze({
   enabled: false,
+  apiUrl: "https://api.xingchiapi.com/v1",
   agents: ["codex"],
   protocols: ["responses"],
-  models: [],
-  roundLimit: 90,
-  overflowAt: 95,
-  overflowModel: "",
+  roundLimit: 95,
   contextWindowTokens: 0,
   compactionRatio: 0.95,
-  summaryPreamble: "Another language model started to solve this problem and produced a summary of its thinking process.",
   compactionPrompt: "You are performing a CONTEXT CHECKPOINT COMPACTION."
 });
 
@@ -18,42 +14,50 @@ function strings(value, fallback) {
   return value.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim());
 }
 
-function positiveInteger(value, fallback, maximum = 10000000) {
-  return Number.isSafeInteger(value) && value > 0 && value <= maximum ? value : fallback;
-}
-
 export function optionsOf(options = {}) {
   if (!options || typeof options !== "object" || Array.isArray(options)) options = {};
-  const roundLimit = positiveInteger(options.roundLimit, DEFAULTS.roundLimit, 100000);
-  const contextWindowTokens = Number.isSafeInteger(options.contextWindowTokens) && options.contextWindowTokens > 0 && options.contextWindowTokens < Number.MAX_SAFE_INTEGER
+  const roundLimit = Number.isSafeInteger(options.roundLimit) && options.roundLimit > 0 && options.roundLimit <= 100000
+    ? options.roundLimit
+    : DEFAULTS.roundLimit;
+  const contextWindowTokens = Number.isSafeInteger(options.contextWindowTokens) && options.contextWindowTokens > 0
     ? options.contextWindowTokens
     : 0;
   const ratio = typeof options.compactionRatio === "number" && options.compactionRatio > 0 && options.compactionRatio < 1
     ? options.compactionRatio
     : DEFAULTS.compactionRatio;
-  const overflowAt = Math.max(roundLimit, positiveInteger(options.overflowAt, Math.max(roundLimit, DEFAULTS.overflowAt), 100000));
   return {
     enabled: options.enabled === true,
+    apiUrl: typeof options.apiUrl === "string" ? options.apiUrl.trim() : DEFAULTS.apiUrl,
     agents: strings(options.agents, DEFAULTS.agents),
     protocols: strings(options.protocols, DEFAULTS.protocols),
-    models: strings(options.models, DEFAULTS.models),
     roundLimit,
-    overflowAt,
-    overflowModel: typeof options.overflowModel === "string" ? options.overflowModel.trim() : "",
     contextWindowTokens,
     compactionRatio: ratio,
-    summaryPreamble: typeof options.summaryPreamble === "string" ? options.summaryPreamble : DEFAULTS.summaryPreamble,
     compactionPrompt: typeof options.compactionPrompt === "string" && options.compactionPrompt
       ? options.compactionPrompt
       : DEFAULTS.compactionPrompt
   };
 }
 
-export function wanted(body, ctx, rawOptions) {
+export function apiOrigin(url) {
+  if (typeof url !== "string" || !url.trim()) return "";
+  // Magpie's middleware exposes plain JavaScript without a URL constructor.
+  const match = /^(https?):\/\/(\[[0-9a-f:]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::([0-9]+))?(?:[/?#]|$)/i.exec(url.trim());
+  if (!match) return "";
+  const scheme = match[1].toLowerCase();
+  const host = match[2].toLowerCase();
+  const port = match[3] ? Number(match[3]) : (scheme === "https" ? 443 : 80);
+  if (port < 1 || port > 65535) return "";
+  const suffix = port === (scheme === "https" ? 443 : 80) ? "" : `:${port}`;
+  return `${scheme}://${host}${suffix}`;
+}
+
+export function matchesApi(body, ctx, rawOptions) {
   const options = optionsOf(rawOptions);
-  if (!options.enabled || options.models.length === 0 || !options.contextWindowTokens) return false;
+  if (!options.enabled || !options.contextWindowTokens) return false;
   if (!options.agents.includes(ctx.agent) || !options.protocols.includes(ctx.protocol)) return false;
-  return options.models.includes(ctx.model) && body.model === ctx.model;
+  if (!body || typeof body !== "object") return false;
+  return Boolean(apiOrigin(options.apiUrl)) && apiOrigin(ctx.provider?.origin) === apiOrigin(options.apiUrl);
 }
 
 function textParts(content) {
@@ -94,19 +98,6 @@ export function historyReplies(body) {
     }
   }
   return count + reasoningOnly;
-}
-
-export function windowIdentity(body, ctx = {}) {
-  const metadata = body.client_metadata || {};
-  const thread = body.prompt_cache_key || metadata.thread_id || "";
-  const window = metadata["x-codex-window-id"];
-  if (typeof window === "string" && window) return `${ctx.agent || ""}:${ctx.protocol || ""}:${ctx.model || body.model || ""}:${thread}:${window}`;
-  const prefix = [];
-  for (const item of Array.isArray(body.input) ? body.input : []) {
-    if (item?.role === "assistant" || /_call$/.test(item?.type || "") || item?.type === "reasoning") break;
-    prefix.push(item);
-  }
-  return `${ctx.agent || ""}:${ctx.protocol || ""}:${ctx.model || body.model || ""}:${thread}:prefix:${JSON.stringify(prefix)}`;
 }
 
 export function compactionSignalTokens(rawOptions) {

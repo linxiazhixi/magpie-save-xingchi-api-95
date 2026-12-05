@@ -2,7 +2,9 @@
 
 ## 0.1.0
 
-- Publish the GitHub source as `magpie-save-xingchi-100`, with bilingual setup instructions and Xingchi-only example configuration.
-- Initial provider-scoped request counter and Codex Responses compaction signal.
-- Configurable exact model scope, request threshold, context size, compaction ratio and optional rescue model.
-- Preserve compaction-request classification and restore summary text before each provider attempt.
+- Add API-origin matching for `https://api.xingchiapi.com/v1` instead of model-name matching.
+- Trigger Codex Responses native compaction at a configurable round count (95 by default).
+- Derive the guard count from the current request's history so separate sessions never share counters.
+- Normalize API origins with plain JavaScript compatible with Magpie's middleware runtime.
+- Verify streaming and JSON signals against isolated Magpie 0.1.5655 and local upstreams.
+- Keep the plugin disabled by default and scope it to Codex Responses.

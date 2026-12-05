@@ -1,56 +1,60 @@
-# 发布与通用化边界
+# 发布到 GitHub 并安装到 Magpie
 
-仓库：[Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100)。包名 `magpie-save-xingchi-100`，当前版本 `0.1.0`，MIT 许可证。
+## 首次发布
 
-## 通用化原则
+在 GitHub 创建公开空仓库，例如 `magpie-save-xingchi-api-95`。仓库根目录直接放置本项目的 `package.json`、`src/`、说明文档和许可证。
 
-- 核心代码不包含供应商名称、业务域名、账号、密钥或个人目录。
-- 默认关闭，精确匹配完整模型 ID；同一模型名的其他来源不自动启用。
-- 计数和客户端原生压缩兼容逻辑由插件处理；普通、压缩和故障转移模型继续由 Magpie 路由组管理。
-- 第一版只声明 Codex Responses 支持。后续支持其他客户端应增加独立适配和实测记录。
-- 星驰配置保存在 `examples/` 和文档中，其他使用者可以选择自己的模型与阈值。
+当前项目从参考仓库克隆而来，`origin` 仍指向原作者。先核实地址，再改成自己的新仓库。
+
+以下命令由发布者在确认仓库归属和公开内容后执行。把 `YOUR_NAME` 替换为 GitHub 用户名。
+
+```powershell
+Set-Location "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
+npm run check
+npm run pack:check
+git remote -v
+git remote set-url origin "https://github.com/YOUR_NAME/magpie-save-xingchi-api-95.git"
+git add .gitignore .github package.json src test scripts docs examples README.md README.zh-CN.md CHANGELOG.md LICENSE
+git commit -m "Match upstream API origin and signal compaction at 95 history rounds"
+git push -u origin HEAD:main
+```
+
+GitHub CLI 已登录时，也可以创建空仓库，然后执行上面的 remote、commit、push 命令。
+
+```powershell
+gh repo create YOUR_NAME/magpie-save-xingchi-api-95 --public --description "Magpie API-origin scoped Codex compaction guard"
+```
+
+检查 GitHub 上的 Actions 是否通过。可添加仓库 topic `magpie-plugin`，供 Magpie 的非官方插件发现功能检索。
 
 ## 从 GitHub 安装
 
-不依赖 npm 发布，Magpie 可以直接安装 GitHub 仓库：
+在 Magpie 的插件添加框中填写下面的来源，或使用 CLI。
 
-```sh
-magpie plugin add github:Moonofweisheng/magpie-save-xingchi-100
+```powershell
+magpie plugin add github:YOUR_NAME/magpie-save-xingchi-api-95
 ```
 
-在已安装插件的 Options 中配置模型和阈值。插件默认关闭；星驰示例只匹配 `group/xingchi-gpt`。
+仓库代码即可安装，npm 发布和 GitHub Release 都不是这个安装方式的前提。若要固定某个 Git ref，可以在来源后加 `#v0.1.0` 或提交号，前提是仓库存在该 ref。
 
-## 可选 npm 发布
+在插件 Options 中保存配置。`contextWindowTokens` 必须改为当前客户端的有效容量，信号需要高于客户端自动压缩阈值。
 
-当前没有发布 npm，也没有预留 npm 包名。发布前需确认账号、包名是否可用、版本与许可证，并重新执行：
-
-```sh
-npm run check
-npm run pack:check
-MAGPIE_VERIFY_BINARY=/absolute/path/to/magpie \
-MAGPIE_VERIFY_BUN=/absolute/path/to/bun \
-npm run verify:magpie
-npm pack --ignore-scripts
+```powershell
+magpie plugin options github:YOUR_NAME/magpie-save-xingchi-api-95 '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","roundLimit":95,"contextWindowTokens":256000,"compactionRatio":0.95}'
+magpie plugin list --json
 ```
 
-核对包内文件白名单，排除状态、运行证据、测试 HOME、日志、凭据和个人路径。当前 `files` 只允许源码、双语 README、许可证、变更记录、示例、验证说明、发布说明及使用本地 fixture 的测试与验证脚本。
+界面中应看到 `Save Xingchi API 95` 和 `onProvider`、`onEvent`、`onResponse`。旧版轮次保护插件若同时作用于这条请求，应在启用新版前停用。
 
-当前星驰 Codex Responses 配置已通过同一真实会话连续两次自动压缩，且两次压缩后的第一条及后续普通请求均直接恢复主模型；详见 [验证记录](VERIFICATION.md)。升级/回滚和其他环境仍需独立验收。以下命令会向 npm 公开发布，仅在维护者明确决定发布后执行：
+## 后续更新
 
-```sh
-npm publish --access public --tag next
+将修改提交推送到默认分支后，在 Magpie 插件页面点击更新。也可以运行 `magpie plugin update`，该命令会更新已安装插件。GitHub 来源的自动更新可通过下面的命令设置。
+
+```powershell
+magpie plugin autoupdate github:YOUR_NAME/magpie-save-xingchi-api-95 on
 ```
 
-npm 发布成功后，才可使用 `magpie plugin add npm:magpie-save-xingchi-100@0.1.0`。
+## 来源
 
-## 在 Magpie 中被发现
-
-Magpie 官方文档：[Publishing and listing](https://usemagpie.ai/docs/plugins#publish)。可给 GitHub 仓库添加 `magpie-plugin` topic；根目录的 `package.json` 和插件入口源码需要提交到默认分支。Magpie 的 GitHub 非官方发现列表可能需要等待索引，仓库存在和 topic 设置成功不等于已经观察到收录。
-
-后续也可以向 [magpie-community/plugins](https://github.com/magpie-community/plugins) 提交收录申请。那是另一步社区审核；本仓库没有提交收录 PR，也不声明 `community: true`。
-
-## 迁移现有配置
-
-本仓库版本已在受测 macOS 环境替换旧定制插件，并完成两轮真实验收。其他使用者迁移时仍应先备份配置，关闭同一模型上的旧轮次保护插件，再启用新插件并配置 Options。不要让两套插件同时计数或改写同一个请求，也不要覆盖无关插件登记或全局压缩设置。可复制的安装、建组和 Options 步骤见 [README](../README.zh-CN.md#快速安装与配置)。
-
-真实验收应覆盖：接近设定轮次时自动触发压缩、压缩请求进入压缩模型、压缩后第一条及后续普通请求返回主模型，并且其他来源完全不匹配。已观察结果和未完成范围见 [VERIFICATION.md](VERIFICATION.md)。
+- Magpie 官方插件文档中的安装、Git ref、自动更新和中间件说明，https://usemagpie.ai/docs/zh/plugins
+- 原始 MIT 项目，https://github.com/Moonofweisheng/magpie-save-xingchi-100

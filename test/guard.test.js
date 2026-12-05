@@ -1,61 +1,53 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { MARKER, compacting, compactionSignalTokens, historyReplies, optionsOf, wanted, windowIdentity } from "../src/policy.js";
-import { reserve, onRequest as countRequest } from "../src/counter.hooks.js";
-import { onRequest, onProvider, onEvent, onResponse } from "../src/guard.middleware.js";
+import { apiOrigin, compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "../src/policy.js";
+import { onProvider, onEvent, onResponse } from "../src/guard.middleware.js";
 
 const options = optionsOf({
   enabled: true,
+  apiUrl: "https://api.xingchiapi.com/v1",
   agents: ["codex"],
   protocols: ["responses"],
-  models: ["group/test-model"],
   roundLimit: 3,
-  overflowAt: 5,
-  overflowModel: "rescue/test-model",
   contextWindowTokens: 1000,
   compactionRatio: 0.9
 });
 
 function ctx(extra = {}) {
-  return { agent: "codex", protocol: "responses", model: "group/test-model", path: "/v1/responses", state: {}, options, ...extra };
+  return {
+    agent: "codex", protocol: "responses", model: "gpt-test", path: "/v1/responses",
+    provider: { id: "xingchi", origin: "https://api.xingchiapi.com" },
+    state: {}, options, ...extra
+  };
 }
 
-function request(replies = 0, window = "window-1") {
+function request(replies = 0, window = "window-1", session = "thread-1") {
   const input = [];
   for (let i = 0; i < replies; i++) {
     input.push({ type: "message", role: "user", content: "continue" });
     input.push({ type: "message", role: "assistant", content: "done" });
   }
-  return {
-    model: "group/test-model",
-    prompt_cache_key: "thread-1",
-    client_metadata: { "x-codex-window-id": window },
-    input
-  };
+  return { model: "gpt-test", prompt_cache_key: session, client_metadata: { "x-codex-window-id": window }, input };
 }
 
 function completed() {
   return { type: "response.completed", response: { status: "completed", usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } } };
 }
 
-test("package defaults are inert and exact model scope is required", () => {
-  const body = request(8);
-  const disabled = optionsOf();
-  assert.equal(disabled.enabled, false);
-  assert.equal(wanted(body, ctx({ options: disabled }), disabled), false);
-  assert.equal(wanted(body, ctx(), { ...options, models: [] }), false);
-  assert.equal(wanted(body, ctx(), { ...options, contextWindowTokens: 0 }), false);
-  assert.equal(optionsOf(null).enabled, false);
-  assert.equal(optionsOf({ roundLimit: 90, overflowAt: 1 }).overflowAt, 90);
-  for (const extra of [{ model: "other/model" }, { agent: "opencode" }, { protocol: "chat" }]) {
-    const c = ctx(extra);
-    const b = structuredClone(body);
-    b.model = c.model;
-    assert.equal(wanted(b, c, options), false);
-  }
+test("defaults are disabled and target the Xingchi API origin", () => {
+  assert.equal(optionsOf().enabled, false);
+  assert.equal(optionsOf().roundLimit, 95);
+  assert.equal(optionsOf().apiUrl, "https://api.xingchiapi.com/v1");
+  assert.equal(apiOrigin("https://api.xingchiapi.com/v1"), "https://api.xingchiapi.com");
+  assert.equal(apiOrigin("https://api.xingchiapi.com:443/v1/"), "https://api.xingchiapi.com");
+  assert.equal(apiOrigin("https://api.xingchiapi.com.evil.test/v1"), "https://api.xingchiapi.com.evil.test");
+  assert.equal(apiOrigin("not a URL"), "");
+  assert.equal(matchesApi(request(), ctx({ options: optionsOf() }), optionsOf()), false);
+  assert.equal(matchesApi(request(), ctx({ provider: { origin: "https://other.example" } }), options), false);
+  assert.equal(matchesApi(request(), ctx({ provider: undefined }), options), false);
+  assert.equal(matchesApi(request(), ctx({ agent: "opencode" }), options), false);
+  assert.equal(matchesApi(request(), ctx({ protocol: "chat" }), options), false);
+  assert.equal(matchesApi({ ...request(), model: "other" }, ctx(), options), true);
 });
 
 test("compaction requests are excluded by path, metadata, trigger, and prompt", () => {
@@ -68,210 +60,111 @@ test("compaction requests are excluded by path, metadata, trigger, and prompt", 
   for (const [body, c] of cases) assert.equal(compacting(body, c, options), true);
 });
 
-test("history counts assistant and tool replies, not user turns", () => {
+test("history counts assistant and tool calls, not user messages", () => {
   const body = request();
-  body.input.push({ type: "reasoning" }, { type: "function_call" }, { type: "function_call_output" });
+  body.input.push({ type: "reasoning" }, { type: "function_call", call_id: "one" }, { type: "function_call_output", call_id: "one" });
   body.input.push({ type: "message", role: "assistant", content: "done" });
   assert.equal(historyReplies(body), 2);
 });
 
-test("persistent reservations isolate windows and model scopes and serialize concurrency", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "magpie-context-guard-"));
-  const path = join(dir, "state.json");
-  try {
-    const body = request(0);
-    const c = ctx();
-    const rows = await Promise.all(Array.from({ length: 4 }, () => reserve(body, c, options, path)));
-    assert.deepEqual(rows.map((row) => row.requests), [1, 2, 3, 4]);
-    assert.equal(rows[2].trigger, true);
-    assert.equal((await reserve(request(0, "window-2"), c, options, path)).requests, 1);
-    const otherModel = ctx({ model: "group/other-model" });
-    const otherBody = { ...request(), model: otherModel.model };
-    assert.equal((await reserve(otherBody, otherModel, options, path)).requests, 1);
-    const state = JSON.parse(await readFile(path, "utf8"));
-    assert.equal(Object.keys(state.windows).length, 3);
-    assert.equal(JSON.stringify(state).includes("continue"), false);
-    assert.notEqual(windowIdentity(body, c), windowIdentity(request(0, "window-2"), c));
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("request hook adds only a private handoff marker and skips compact requests", async () => {
-  const root = await mkdtemp(join(tmpdir(), "magpie-context-hook-"));
-  const old = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = root;
-  try {
-    const body = request();
-    assert.equal(await countRequest(body, ctx()), body);
-    const mark = JSON.parse(body.client_metadata[MARKER]);
-    assert.equal(mark.requests, 1);
-    const compact = request();
-    compact.client_metadata["x-codex-turn-metadata"] = JSON.stringify({ request_kind: "compaction" });
-    assert.equal(await countRequest(compact, ctx()), undefined);
-  } finally {
-    if (old === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = old;
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("round threshold emits a configurable native compaction signal", () => {
+test("provider hook counts the matched API and leaves request content unchanged", () => {
+  const body = request(2);
+  const before = structuredClone(body);
   const c = ctx();
-  const body = request();
-  body.client_metadata[MARKER] = JSON.stringify({ requests: 3, trigger: true });
-  assert.equal(onRequest(body, c), body);
-  assert.equal(body.client_metadata[MARKER], undefined);
-  const event = completed();
-  assert.equal(onEvent(event, c), event);
-  assert.equal(event.response.usage.total_tokens, 901);
-  assert.equal(event.response.usage.input_tokens, 10);
-  assert.equal(event.response.usage.x_magpie_context_guard.actual_total_tokens, 12);
-  assert.equal(compactionSignalTokens(options), 901);
-});
-
-test("stale windows may route through the configured rescue model until compaction", () => {
-  const c = ctx();
-  const body = request();
-  body.client_metadata[MARKER] = JSON.stringify({ requests: 5, trigger: true });
-  assert.equal(onRequest(body, c), body);
-  assert.equal(body.model, "rescue/test-model");
+  assert.equal(onProvider(body, c), body);
+  assert.deepEqual(body, before);
+  assert.deepEqual(c.state.contextGuard, { requests: 3, trigger: true });
   assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
 });
 
-test("history fallback returns the rescue rewrite even without the request hook", () => {
-  const c = ctx();
-  const body = request(4);
-  assert.equal(onRequest(body, c), body);
-  assert.equal(body.model, options.overflowModel);
-  assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
-});
+test("only the matched origin gets counted and a 95-request cycle repeats after compaction", () => {
+  const cycleOptions = { ...options, roundLimit: 95 };
+  for (const window of ["first", "after-first-compaction", "after-second-compaction"]) {
+    for (let round = 1; round <= 95; round++) {
+      const c = ctx({ state: {}, options: cycleOptions });
+      const body = request(round - 1, window);
+      if (round === 1) body.input.push({ role: "user", content: "Summary after native compaction." });
+      onProvider(body, c);
+      assert.equal(c.state.contextGuard?.requests, round);
+      assert.equal(Boolean(onEvent(completed(), c)), round === 95, `${window} round ${round}`);
+    }
+  }
 
-test("invalid private markers are stripped before provider delivery", () => {
-  for (const marker of ["invalid json", "null", '{"requests":-1}', { requests: 99 }]) {
-    const c = ctx();
-    const body = request();
-    body.client_metadata[MARKER] = marker;
-    assert.equal(onRequest(body, c), body);
-    assert.equal(MARKER in body.client_metadata, false);
+  const unrelated = ctx({ provider: { id: "other", origin: "https://other.example" } });
+  const body = request(94);
+  const before = structuredClone(body);
+  assert.equal(onProvider(body, unrelated), undefined);
+  assert.equal(unrelated.state.contextGuard, undefined);
+  assert.deepEqual(body, before);
+  assert.equal(onEvent(completed(), unrelated), undefined);
+
+  // Repeating an identical request must not increase its history count.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const c = ctx({ state: {} });
+    onProvider(request(0, "sparse-history"), c);
     assert.equal(c.state.contextGuard.requests, 1);
     assert.equal(onEvent(completed(), c), undefined);
   }
+  const compacted = ctx({ state: {} });
+  onProvider(request(0, "sparse-history-after-compact"), compacted);
+  assert.equal(compacted.state.contextGuard.requests, 1);
 });
 
-test("summary quotes are hidden only for routing and restored exactly before each provider", () => {
-  const c = ctx();
-  const preamble = options.summaryPreamble;
-  const prompt = options.compactionPrompt;
-  const originalText = `${preamble}\n\nSummary quotes: ${prompt} Continue.`;
-  const body = request();
-  body.input.push({ type: "message", role: "user", content: [{ type: "input_text", text: originalText }] });
-  body.client_metadata[MARKER] = JSON.stringify({ requests: 2, trigger: false });
-  const original = structuredClone(body);
-  assert.equal(onRequest(body, c), body);
-  assert.equal(body.model, "group/test-model");
-  assert.equal(body.input.at(-1).content[0].text.includes(prompt), false);
-  for (const provider of [{ id: "primary" }, { id: "fallback" }]) {
-    const attempt = structuredClone(body);
-    assert.equal(onProvider(attempt, { ...c, provider }), attempt);
-    assert.deepEqual(attempt.input.at(-1).content, original.input.at(-1).content);
+test("round counts are isolated by session: 50 plus 45 does not trigger either session", () => {
+  const sessionOptions = { ...options, roundLimit: 95 };
+  for (const [session, completedRounds] of [["session-1", 50], ["session-2", 45]]) {
+    for (let round = 1; round <= completedRounds; round++) {
+      const c = ctx({ options: sessionOptions });
+      onProvider(request(round - 1, "same-window-name", session), c);
+      assert.equal(c.state.contextGuard.requests, round, `${session} round ${round}`);
+      assert.equal(onEvent(completed(), c), undefined, `${session} must not trigger at ${round}`);
+    }
   }
+
+  for (let round = 46; round <= 95; round++) {
+    const c = ctx({ options: sessionOptions });
+    onProvider(request(round - 1, "same-window-name", "session-2"), c);
+    assert.equal(c.state.contextGuard.requests, round, `session-2 round ${round}`);
+    assert.equal(Boolean(onEvent(completed(), c)), round === 95, `session-2 trigger at ${round}`);
+  }
+
+  const sessionOne = ctx({ options: sessionOptions });
+  onProvider(request(50, "same-window-name", "session-1"), sessionOne);
+  assert.equal(sessionOne.state.contextGuard.requests, 51);
+  assert.equal(onEvent(completed(), sessionOne), undefined);
+});
+
+test("history-based counting remains isolated without session identifiers", () => {
+  const body = request(94);
+  delete body.prompt_cache_key;
+  delete body.client_metadata["x-codex-window-id"];
+  const c = ctx();
+  c.options = { ...options, roundLimit: 95 };
+  assert.equal(onProvider(body, c), body);
+  assert.equal(c.state.contextGuard.requests, 95);
+  assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
+  onProvider({ model: "anything", input: [] }, c);
+  assert.equal(c.state.contextGuard.requests, 1);
   assert.equal(onEvent(completed(), c), undefined);
 });
 
-test("custom compaction instructions are masked and restored without keyword assumptions", () => {
-  for (const prompt of ["Please summarize this conversation.", "总结当前会话。", "aba", "x"]) {
-    const custom = { ...options, compactionPrompt: prompt };
-    const c = ctx({ options: custom });
-    const body = request();
-    const original = `${custom.summaryPreamble}\nQuote: ${prompt} ${prompt}\nContinue.`;
-    body.input.push({ role: "user", content: original });
-    assert.equal(onRequest(body, c), body);
-    assert.notEqual(body.input.at(-1).content, original);
-    assert.equal(body.input.at(-1).content.includes(prompt), false);
-    assert.equal(onProvider(body, c), body);
-    assert.equal(body.input.at(-1).content, original);
-
-    const compact = { ...request(), input: [{ role: "user", content: `${prompt} More instructions.` }] };
-    assert.equal(compacting(compact, c, custom), true);
-    const before = structuredClone(compact);
-    assert.equal(onRequest(compact, c), undefined);
-    assert.deepEqual(compact, before);
-  }
-});
-
-test("quoted instructions outside summary messages are preserved", () => {
+test("a fallback to an unrelated origin clears the previous attempt's signal", () => {
   const c = ctx();
-  const body = request();
-  body.input.push({ role: "user", content: `Explain the prompt: ${options.compactionPrompt}` });
-  const original = structuredClone(body);
-  assert.equal(onRequest(body, c), undefined);
-  assert.deepEqual(body, original);
-  assert.equal(onProvider(body, c), undefined);
+  onProvider(request(2), c);
+  assert.equal(c.state.contextGuard.trigger, true);
+  c.provider = { origin: "https://other.example" };
+  onProvider(request(2), c);
+  assert.equal(c.state.contextGuard, undefined);
+  assert.equal(onEvent(completed(), c), undefined);
 });
 
-test("a fresh window returns directly to the primary route after every compaction", async () => {
-  const root = await mkdtemp(join(tmpdir(), "magpie-context-cycles-"));
-  const old = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = root;
-  try {
-    for (const window of ["first-window", "second-window"]) {
-      for (let round = 1; round <= options.roundLimit; round++) {
-        const c = ctx();
-        const body = request(0, window);
-        body.input.push({ role: "user", content: `${options.summaryPreamble}\nPrevious task mentioned ${options.compactionPrompt}` });
-        await countRequest(body, c);
-        onRequest(body, c);
-        assert.equal(c.state.contextGuard.requests, round);
-        assert.equal(body.model, "group/test-model");
-        assert.equal(body.input.at(-1).content.includes(options.compactionPrompt), false);
-        onProvider(body, c);
-        assert.equal(body.input.at(-1).content.includes(options.compactionPrompt), true);
-        assert.equal(Boolean(onEvent(completed(), c)), round === options.roundLimit);
-      }
-    }
-    const c = ctx();
-    const body = request(0, "third-window");
-    await countRequest(body, c);
-    onRequest(body, c);
-    assert.equal(c.state.contextGuard.requests, 1);
-    assert.equal(body.model, "group/test-model");
-    assert.equal(onEvent(completed(), c), undefined);
-  } finally {
-    if (old === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = old;
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("real compaction and unrelated sources remain byte-for-byte unchanged", () => {
-  for (const extra of [
-    { model: "other/model" },
-    { agent: "opencode" },
-    { protocol: "chat" },
-    { path: "/v1/responses/compact" }
-  ]) {
-    const c = ctx(extra);
-    const body = request();
-    body.model = c.model;
-    if (extra.path) body.input.push({ role: "user", content: "You are performing a CONTEXT CHECKPOINT COMPACTION. Summarize." });
-    const before = structuredClone(body);
-    assert.equal(onRequest(body, c), undefined);
-    assert.deepEqual(body, before);
-    assert.equal(onProvider(body, c), undefined);
-    assert.equal(onEvent(completed(), c), undefined);
-  }
-});
-
-test("JSON response hook signals only successful completed responses with configured context", () => {
-  const c = ctx({ status: 200 });
-  const body = request();
-  body.client_metadata[MARKER] = JSON.stringify({ requests: 3, trigger: true });
-  onRequest(body, c);
+test("JSON response hook signals only successful completed responses", () => {
+  const c = ctx({ status: 200, state: { contextGuard: { requests: 3, trigger: true } } });
   const response = completed().response;
   assert.equal(onResponse(response, c), response);
   assert.equal(response.usage.total_tokens, 901);
   assert.equal(onResponse(completed().response, { ...c, status: 400 }), undefined);
-  const withoutContext = { ...c, options: { ...options, contextWindowTokens: 0 }, state: { contextGuard: { trigger: true } } };
-  assert.equal(onResponse(completed().response, withoutContext), undefined);
+  const noContext = { ...c, options: { ...options, contextWindowTokens: 0 } };
+  assert.equal(onResponse(completed().response, noContext), undefined);
+  assert.equal(compactionSignalTokens(options), 901);
 });

@@ -1,67 +1,43 @@
 {
-  "name": "magpie-save-xingchi-100",
+  "name": "magpie-save-xingchi-api-95",
   "version": "0.1.0",
-  "description": "Magpie plugin to trigger Codex context compaction before Xingchi's 100-round limit, scoped to configured model IDs",
-  "author": "Moonofweisheng",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Moonofweisheng/magpie-save-xingchi-100.git"
-  },
-  "homepage": "https://github.com/Moonofweisheng/magpie-save-xingchi-100#readme",
-  "bugs": {
-    "url": "https://github.com/Moonofweisheng/magpie-save-xingchi-100/issues"
-  },
+  "description": "Trigger native Codex compaction every 95 response rounds when the selected upstream API matches Xingchi.",
   "type": "module",
   "files": [
-    "src/",
+    "src/policy.js",
+    "src/guard.middleware.js",
     "README.md",
     "README.zh-CN.md",
     "LICENSE",
     "CHANGELOG.md",
+    "docs/",
+    "scripts/verify-magpie.py",
     "examples/",
-    "docs/PUBLISHING.zh-CN.md",
-    "docs/VERIFICATION.md",
-    "scripts/",
     "test/"
   ],
-  "keywords": [
-    "magpie",
-    "magpie-plugin",
-    "xingchi",
-    "codex",
-    "gateway-middleware",
-    "context-window",
-    "compaction"
-  ],
+  "keywords": ["magpie", "magpie-plugin", "xingchi", "codex", "compaction", "api-origin"],
   "license": "MIT",
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/policy.js && node --check src/counter.hooks.js && node --check src/guard.middleware.js && node --check scripts/verify-magpie.mjs && node --test test/*.test.js",
-    "verify:magpie": "node scripts/verify-magpie.mjs",
+    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/*.test.js",
     "pack:check": "npm pack --dry-run --ignore-scripts"
   },
   "magpie": {
-    "name": "Save Xingchi 100",
+    "name": "Save Xingchi API 95",
     "summary": {
-      "en": "Trigger native context compaction before a configured provider's request limit. Exact model matching; disabled until configured.",
-      "zh": "在指定模型的请求轮次上限前触发原生上下文压缩。精确匹配模型，配置启用前不生效。"
+      "en": "Match the upstream API origin and signal Codex compaction at 95 assistant/tool history rounds. Disabled until configured.",
+      "zh": "匹配实际上游 API 来源，当前会话历史达到 95 个助手/工具轮次时发出 Codex 压缩信号。默认关闭，配置后生效。"
     },
     "middleware": "./src/guard.middleware.js",
-    "hooks": "./src/counter.hooks.js",
     "options": {
       "enabled": false,
+      "apiUrl": "https://api.xingchiapi.com/v1",
       "agents": ["codex"],
       "protocols": ["responses"],
-      "models": [],
-      "roundLimit": 90,
-      "overflowAt": 95,
-      "overflowModel": "",
+      "roundLimit": 95,
       "contextWindowTokens": 0,
       "compactionRatio": 0.95,
-      "summaryPreamble": "Another language model started to solve this problem and produced a summary of its thinking process.",
       "compactionPrompt": "You are performing a CONTEXT CHECKPOINT COMPACTION."
     }
   }

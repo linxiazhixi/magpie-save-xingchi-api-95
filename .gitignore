@@ -6,3 +6,4 @@ evidence/
 test-home*/
 *.log
 .DS_Store
+__pycache__/
