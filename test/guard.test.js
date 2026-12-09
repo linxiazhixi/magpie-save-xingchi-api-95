@@ -45,7 +45,7 @@ test("defaults enable Xingchi protection without saved options and allow explici
   assert.equal(compactionSignalTokens(), 950001);
   assert.equal(optionsOf({ enabled: false }).enabled, false);
   assert.equal(optionsOf({ contextWindowTokens: 0 }).contextWindowTokens, 0);
-  assert.equal(optionsOf().roundLimit, 95);
+  assert.equal(optionsOf().roundLimit, 90);
   assert.equal(optionsOf().apiUrl, "https://api.xingchiapi.com/v1");
   assert.equal(apiOrigin("https://api.xingchiapi.com/v1"), "https://api.xingchiapi.com");
   assert.equal(apiOrigin("https://api.xingchiapi.com:443/v1/"), "https://api.xingchiapi.com");
@@ -60,15 +60,15 @@ test("defaults enable Xingchi protection without saved options and allow explici
   assert.equal(matchesApi({ ...request(), model: "other" }, ctx(), options), true);
 });
 
-test("installed package defaults and runtime defaults agree at the 95-round boundary", async () => {
+test("installed package defaults and runtime defaults agree at the 90-round boundary", async () => {
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(optionsOf(manifest.magpie.options), optionsOf());
   for (const savedOptions of [undefined, manifest.magpie.options]) {
     const c = ctx({ options: savedOptions });
-    onProvider(request(93), c);
+    onProvider(request(88), c);
     assert.equal(onEvent(completed(), c), undefined);
-    onProvider(request(94), c);
+    onProvider(request(89), c);
     assert.equal(onEvent(completed(), c).response.usage.total_tokens, 950001);
   }
 });
@@ -82,6 +82,38 @@ test("matched responses expose the same round count to the panel below the limit
     version: 1, rounds: 1, limit: 3, signalSent: false,
   });
   assert.equal(event.response.usage.total_tokens, 12);
+});
+
+test("90-round signal waits until tool-call continuations finish", () => {
+  const roundOptions = { ...options, roundLimit: 90 };
+  const toolCtx = ctx({ options: roundOptions });
+  onProvider(request(89), toolCtx);
+  const toolEvent = {
+    type: "response.completed",
+    response: {
+      status: "completed",
+      output: [{ type: "function_call", call_id: "lookup" }],
+      usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+    },
+  };
+  assert.equal(completedEvent(toolEvent, toolCtx), toolEvent);
+  assert.equal(toolEvent.response.usage.total_tokens, 12);
+  assert.equal(toolEvent.response.usage.x_magpie_xingchi_progress.rounds, 90);
+  assert.equal(toolEvent.response.usage.x_magpie_xingchi_progress.signalSent, false);
+
+  const finalCtx = ctx({ options: roundOptions });
+  const continued = request(89);
+  continued.input.push(
+    { type: "function_call", call_id: "lookup" },
+    { type: "function_call_output", call_id: "lookup", output: "done" },
+  );
+  onProvider(continued, finalCtx);
+  const finalEvent = completed();
+  assert.equal(finalEvent.response.usage.x_magpie_xingchi_progress, undefined);
+  assert.equal(completedEvent(finalEvent, finalCtx), finalEvent);
+  assert.equal(finalEvent.response.usage.total_tokens, 901);
+  assert.equal(finalEvent.response.usage.x_magpie_xingchi_progress.rounds, 91);
+  assert.equal(finalEvent.response.usage.x_magpie_xingchi_progress.signalSent, true);
 });
 
 test("compaction requests are excluded by path, metadata, trigger, and prompt", () => {
@@ -111,21 +143,21 @@ test("provider hook counts the matched API and leaves request content unchanged"
   assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
 });
 
-test("only the matched origin gets counted and a 95-request cycle repeats after compaction", () => {
-  const cycleOptions = { ...options, roundLimit: 95 };
+test("only the matched origin gets counted and a 90-request cycle repeats after compaction", () => {
+  const cycleOptions = { ...options, roundLimit: 90 };
   for (const window of ["first", "after-first-compaction", "after-second-compaction"]) {
-    for (let round = 1; round <= 95; round++) {
+    for (let round = 1; round <= 90; round++) {
       const c = ctx({ state: {}, options: cycleOptions });
       const body = request(round - 1, window);
       if (round === 1) body.input.push({ role: "user", content: "Summary after native compaction." });
       onProvider(body, c);
       assert.equal(c.state.contextGuard?.requests, round);
-      assert.equal(Boolean(onEvent(completed(), c)), round === 95, `${window} round ${round}`);
+      assert.equal(Boolean(onEvent(completed(), c)), round === 90, `${window} round ${round}`);
     }
   }
 
   const unrelated = ctx({ provider: { id: "other", origin: "https://other.example" } });
-  const body = request(94);
+  const body = request(89);
   const before = structuredClone(body);
   assert.equal(onProvider(body, unrelated), undefined);
   assert.equal(unrelated.state.contextGuard, undefined);
@@ -145,7 +177,7 @@ test("only the matched origin gets counted and a 95-request cycle repeats after 
 });
 
 test("round counts are isolated by session: 50 plus 45 does not trigger either session", () => {
-  const sessionOptions = { ...options, roundLimit: 95 };
+  const sessionOptions = { ...options, roundLimit: 90 };
   for (const [session, completedRounds] of [["session-1", 50], ["session-2", 45]]) {
     for (let round = 1; round <= completedRounds; round++) {
       const c = ctx({ options: sessionOptions });
@@ -155,11 +187,11 @@ test("round counts are isolated by session: 50 plus 45 does not trigger either s
     }
   }
 
-  for (let round = 46; round <= 95; round++) {
+  for (let round = 46; round <= 90; round++) {
     const c = ctx({ options: sessionOptions });
     onProvider(request(round - 1, "same-window-name", "session-2"), c);
     assert.equal(c.state.contextGuard.requests, round, `session-2 round ${round}`);
-    assert.equal(Boolean(onEvent(completed(), c)), round === 95, `session-2 trigger at ${round}`);
+    assert.equal(Boolean(onEvent(completed(), c)), round === 90, `session-2 trigger at ${round}`);
   }
 
   const sessionOne = ctx({ options: sessionOptions });
@@ -169,13 +201,13 @@ test("round counts are isolated by session: 50 plus 45 does not trigger either s
 });
 
 test("history-based counting remains isolated without session identifiers", () => {
-  const body = request(94);
+  const body = request(89);
   delete body.prompt_cache_key;
   delete body.client_metadata["x-codex-window-id"];
   const c = ctx();
-  c.options = { ...options, roundLimit: 95 };
+  c.options = { ...options, roundLimit: 90 };
   assert.equal(onProvider(body, c), body);
-  assert.equal(c.state.contextGuard.requests, 95);
+  assert.equal(c.state.contextGuard.requests, 90);
   assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
   onProvider({ model: "anything", input: [] }, c);
   assert.equal(c.state.contextGuard.requests, 1);

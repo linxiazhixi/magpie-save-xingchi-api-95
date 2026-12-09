@@ -13,6 +13,12 @@ function markFor(body, ctx, options) {
   return guard;
 }
 
+function hasPendingToolCalls(response) {
+  const output = Array.isArray(response?.output) ? response.output : [];
+  return output.some((item) => typeof item?.type === "string" &&
+    (item.type === "computer_call" || item.type.endsWith("_call")));
+}
+
 // Magpie selects the upstream provider before this hook and supplies its
 // origin in ctx.provider. Middleware state is request-local; round counts are
 // therefore derived from this session's Responses history.
@@ -33,6 +39,10 @@ function annotate(response, ctx) {
   };
   const actualTotal = response.usage.total_tokens;
   if (!guard.trigger || !signalTokens || typeof actualTotal !== "number") return response;
+  // Codex can continue the same turn through several tool/model calls. Wait
+  // for the final response so the raised usage triggers compaction after the
+  // complete turn, rather than interrupting its pending tool sequence.
+  if (hasPendingToolCalls(response)) return response;
   response.usage.x_magpie_xingchi_progress.signalSent = true;
   if (actualTotal >= signalTokens) return response;
   response.usage.total_tokens = signalTokens;

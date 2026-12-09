@@ -1,8 +1,8 @@
-# Magpie Save Xingchi API 95
+# Magpie Save Xingchi API 90
 
-当 Magpie 实际选中的上游 API 地址匹配 `https://api.xingchiapi.com/v1` 时，在 Codex Responses 会话每个上下文窗口达到 95 个助手/工具响应轮次后触发 Codex 原生自动压缩。压缩请求本身不计入轮次；压缩后从新上下文窗口重新计数，因此会话继续到下一组 95 轮时再次触发。
+当 Magpie 实际选中的上游 API 地址匹配 `https://api.xingchiapi.com/v1` 时，在 Codex Responses 会话每个上下文窗口达到 90 个助手/工具响应轮次后发送原生自动压缩信号。压缩请求本身不计入轮次；压缩后从新上下文窗口重新计数，因此下一组 90 轮会再次发送信号。
 
-插件按上游 API 来源识别，不依赖模型名称。v0.1.1 安装后默认启用，预设 95 轮、100 万 tokens 容量和 950001 tokens 压缩信号。该预设适配本项目使用的 Codex 700000 tokens 自动压缩阈值。
+插件按上游 API 来源识别，不依赖模型名称。默认启用，预设 90 轮、100 万 tokens 容量和 950001 tokens 压缩信号。本次检查到的生效 Codex 配置将 `model_auto_compact_token_limit` 设为 700000。Codex 会在下一个 turn 边界根据自身配置执行原生压缩。
 
 ## API 匹配方式
 
@@ -16,7 +16,7 @@
 magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
 ```
 
-安装后即可使用默认设置。需要覆盖参数时，可在 **插件 → 已安装 → Save Xingchi API 95 → Options** 中保存以下对象。若客户端自动压缩阈值达到或超过 950001，应调整容量或比例以生成更高的信号。
+没有保存过自定义设置时，安装后即可使用默认设置。现有安装升级后，请在 **插件 → 已安装 → Save Xingchi API 90 → Options** 中保存以下对象，以覆盖旧的显式设置：
 
 ```json
 {
@@ -24,7 +24,7 @@ magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xin
   "apiUrl": "https://api.xingchiapi.com/v1",
   "agents": ["codex"],
   "protocols": ["responses"],
-  "roundLimit": 95,
+  "roundLimit": 90,
   "contextWindowTokens": 1000000,
   "compactionRatio": 0.95
 }
@@ -33,10 +33,10 @@ magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xin
 可选的 Magpie CLI 覆盖命令如下：
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","agents":["codex"],"protocols":["responses"],"roundLimit":95,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
 ```
 
-确保 `floor(contextWindowTokens × compactionRatio) + 1` 高于 Codex 当前自动压缩阈值，否则轮次到达时客户端可能收不到压缩信号。示例 `1000000` 与 `0.95` 会发出 `950001` tokens 的客户端信号。该数字只用于触发客户端行为；真实回复内容和上游模型响应不被改写。
+确保 `floor(contextWindowTokens × compactionRatio) + 1` 高于 Codex 实际采用的自动压缩阈值。示例 `1000000` 与 `0.95` 会发出 `950001` tokens，高于当前的 `700000` 阈值。插件只修改发给 Codex 的完成回复 `usage.total_tokens` 作为信号，不改写上游请求或生成内容；Codex 会在下一个 turn 边界执行原生压缩。
 
 如果旧的 `magpie-save-xingchi-100` 也已启用，请先关闭它，避免两套插件重复触发压缩。
 
@@ -46,13 +46,13 @@ magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save
 
 ## 星驰会话轮次面板
 
-v0.2.0 在侧栏增加「星驰会话轮次」页面，也在 **设置 → 插件** 中显示同一面板。列表按 session 分行，展示名称、ID、最近一次成功星驰响应的 `轮数 / 95`、是否发出压缩信号和响应时间。支持按名称或 ID 搜索，每 2 秒刷新。
+v0.2.0 在侧栏增加「星驰会话轮次」页面，也在 **设置 → 插件** 中显示同一面板。列表按 session 分行，展示名称、ID、最近一次成功星驰响应的 `轮数 / 90`、是否发出压缩信号和响应时间。支持按名称或 ID 搜索，每 2 秒刷新。
 
 面板只采集本机 Codex 成功完成、且 API 匹配的请求。安装更新前的请求无法补录。首次匹配本机会话后开始显示，无法可靠关联本机会话的记录留在待匹配状态，不作为独立会话行展示。提前压缩后，下一次星驰请求成功返回时更新为新的历史轮数。状态「已发出压缩信号」只表示信号已发送，不能据此认定客户端压缩已完成。
 
 删除同步只读检查 `$CODEX_HOME`（默认 `~/.codex`）的 `state_*.sqlite` 会话表、`sessions/` 和 `archived_sessions/` 下的 rollout 文件，以及 Magpie 数据目录的 `trash/sessions/codex/` 回收站清单。在 Codex 数据库移除会话，或在 Magpie 删除会话后，对应行会在面板下一次同步时移除。仅归档会话会保留显示。数据库暂时锁定、读取失败时会提示同步失败并保留原有记录，不把故障误判为删除。其他机器或 WSL 独立目录中的会话需要对应环境中的插件实例。
 
-这里的“95 轮”是助手/工具历史守卫计数，可能受一条响应中多个工具调用影响。它与用户消息条数、累计 HTTP 请求次数有区别，也不能证明星驰所有通道的实际限制都固定为 100。插件适用于携带完整 Responses 历史的 Codex 请求。仅使用 `previous_response_id`、只发送增量历史时，无法从当前请求准确恢复轮数，应采用完整历史重放模式后再使用。
+这里的“90 轮”按助手响应和工具调用累计。如果第 90 轮是工具调用，插件会等调用链结束后，在最终回复发出压缩信号；此时可能已到第 91 轮或更多。它不同于用户消息条数，也不能证明星驰所有通道的限制都固定为 100。只有请求携带完整 Responses 历史时才能准确计算轮数；仅使用 `previous_response_id` 或只发增量历史时，无法恢复准确轮数。
 
 可先运行本地测试：
 
@@ -62,7 +62,7 @@ npm run test:panel
 npm run pack:check
 ```
 
-在 Windows 上使用 Magpie `0.1.5655` 已完成独立配置目录和本地模拟上游的宿主验证，共 14 项检查。检查覆盖 A/B 会话分别携带 50/45 轮历史、94/95 边界、流式与 JSON 信号、压缩请求排除、两次缩短历史后的恢复、其他 API 隔离、真实完成回调写入面板以及两种会话删除。真实 Codex 客户端是否执行 compact 还受自动压缩阈值控制，未进行星驰账户连续 95 轮与真实 Codex 两次压缩的端到端验收。详见 [验证记录](docs/VERIFICATION.md)。
+在 Windows 上使用 Magpie `0.1.5959` 已完成独立配置目录和本地模拟上游的宿主验证，共 14 项检查。检查覆盖 89/90 轮边界、工具调用延迟信号、流式与 JSON 信号、压缩请求排除、缩短历史后的恢复、面板端口冲突仍能加载中间件、其他 API 隔离和面板删除同步。详见 [验证记录](docs/VERIFICATION.md)。
 
 ## 选项
 
@@ -72,15 +72,15 @@ npm run pack:check
 | `apiUrl` | `https://api.xingchiapi.com/v1` | 用于匹配上游 API origin；路径不参与匹配 |
 | `agents` | `["codex"]` | 默认只匹配 Codex |
 | `protocols` | `["responses"]` | 默认只匹配 Responses |
-| `roundLimit` | `95` | 每个压缩后上下文窗口的响应轮次阈值 |
+| `roundLimit` | `90` | 每个压缩后上下文窗口的响应轮次阈值 |
 | `contextWindowTokens` | `1000000` | 预设容量，用于计算客户端压缩信号 |
 | `compactionRatio` | `0.95` | 客户端压缩信号比例 |
 | `compactionPrompt` | Codex 默认压缩提示 | 识别并排除已发出的原生压缩请求 |
-| `panelPort` | `3498` | 本机面板服务端口，端口冲突时可调整 |
+| `panelPort` | `3499` | 本机面板服务端口，端口冲突时可调整 |
 
 压缩中间件检查请求历史和完成回复。面板回调仅持久化 session ID、名称、rollout 路径、轮数、阈值、信号状态和时间，保存在 Magpie 数据目录的 `xingchi-api-95/progress.json`，最多保留 512 条。它不保存消息正文或 API Key。只读会话目录和数据库用于核对名称及删除状态。页面服务仅监听本机回环地址，并要求临时令牌读取会话列表。
 
-达到阈值时会提高发给 Codex 的 `usage.total_tokens`，并把原值保存在 `usage.x_magpie_context_guard.actual_total_tokens`，输入和输出 token 字段保持上游值。匹配请求的回复还包含 `usage.x_magpie_xingchi_progress`，供宿主回调读取面板数据。
+达到 90 轮时默认把发给 Codex 的 `usage.total_tokens` 提高到 950001，并把原值保存在 `usage.x_magpie_context_guard.actual_total_tokens`，输入和输出 token 字段保持上游值。达到阈值的回复若还有工具调用，会推迟到最终回复再发信号。匹配请求还包含 `usage.x_magpie_xingchi_progress`，供宿主回调读取面板数据。
 
 ## GitHub 发布与安装
 

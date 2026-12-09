@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createProgressStore, progressFromReply } from "../src/progress-store.js";
 
 test("collect only successful local matched response metadata with an explicit identity", () => {
-  const reply = { usage: { x_magpie_xingchi_progress: { version: 1, rounds: 42, limit: 95, signalSent: false } } };
+  const reply = { usage: { x_magpie_xingchi_progress: { version: 1, rounds: 42, limit: 90, signalSent: false } } };
   const ctx = { success: true, origin: "local", session: "session-a" };
   expect(progressFromReply(reply, ctx).rounds).toBe(42);
   expect(progressFromReply(reply, { ...ctx, origin: "remote" })).toBeNull();
@@ -31,7 +31,7 @@ test("distinct sessions, early compaction, deletion and archive stay consistent"
       db.query("INSERT INTO threads VALUES (?, ?, ?, 0)").run(id, `Title ${id}`, path);
     }
     const store = createProgressStore({ dataDirectory, codexHome });
-    const row = (id, rounds, observedAt) => ({ id, rounds, limit: 95, observedAt, updatedAt: observedAt, signalSent: rounds >= 95 });
+    const row = (id, rounds, observedAt) => ({ id, rounds, limit: 90, observedAt, updatedAt: observedAt, signalSent: rounds >= 90 });
     await Promise.all([store.record(row("session-a", 50, 100)), store.record(row("session-b", 45, 100))]);
     expect((await store.snapshot(true)).sessions.map(s => s.rounds).sort()).toEqual([45, 50]);
     await store.record(row("session-a", 1, 200));
@@ -67,7 +67,7 @@ test("unreadable catalogs preserve prior rows and report a synchronization warni
     db.query("INSERT INTO threads VALUES ('session-a', 'A', '')").run();
     db.close();
     const store = createProgressStore({ dataDirectory: join(root, "data"), codexHome });
-    await store.record({ id: "session-a", rounds: 7, limit: 95, updatedAt: 1, observedAt: 1 });
+    await store.record({ id: "session-a", rounds: 7, limit: 90, updatedAt: 1, observedAt: 1 });
     expect((await store.snapshot(true)).sessions).toHaveLength(1);
     await writeFile(database, "not a sqlite database");
     const snapshot = await store.snapshot(true);
@@ -87,7 +87,7 @@ test("rollout-only sessions disappear after their file is deleted, unknown ident
     await writeFile(path, "");
     const store = createProgressStore({ dataDirectory: join(root, "magpie"), codexHome });
     for (const id of ["file-session", "unmatched"]) {
-      await store.record({ id, rounds: 12, limit: 95, updatedAt: 1, observedAt: 1 });
+      await store.record({ id, rounds: 12, limit: 90, updatedAt: 1, observedAt: 1 });
     }
     expect((await store.snapshot(true)).sessions.map(s => s.id)).toEqual(["file-session"]);
     expect((await store.snapshot(true)).pending).toBe(1);

@@ -3,7 +3,7 @@
   "apiUrl": "https://api.xingchiapi.com/v1",
   "agents": ["codex"],
   "protocols": ["responses"],
-  "roundLimit": 95,
+  "roundLimit": 90,
   "contextWindowTokens": 1000000,
   "compactionRatio": 0.95
 }

@@ -2,7 +2,7 @@
   try {
     const theme = await magpie.ready;
     const options = await magpie.options.get();
-    const port = Number.isInteger(options?.panelPort) ? options.panelPort : 3498;
+    const port = Number.isInteger(options?.panelPort) ? options.panelPort : 3499;
     let service = magpie.service;
     if (!service) {
       const host = location.hostname.toLowerCase();

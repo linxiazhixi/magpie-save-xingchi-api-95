@@ -3,7 +3,7 @@ export const DEFAULTS = Object.freeze({
   apiUrl: "https://api.xingchiapi.com/v1",
   agents: ["codex"],
   protocols: ["responses"],
-  roundLimit: 95,
+  roundLimit: 90,
   contextWindowTokens: 1000000,
   compactionRatio: 0.95,
   compactionPrompt: "You are performing a CONTEXT CHECKPOINT COMPACTION."

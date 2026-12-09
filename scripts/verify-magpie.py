@@ -225,8 +225,8 @@ def main():
 
         send("Session A at 50", 50, "A")
         send("Session B at 45", 45, "B")
-        send("Session A at 94", 94, "A")
-        send("Session A at 95 streaming", 95, "A", stream=True, expected=950001)
+        send("Session A at 89", 89, "A")
+        send("Session A at 90 streaming", 90, "A", stream=True, expected=950001)
         # Exercise the real Bun completion hook and local dashboard service.
         panel_url = f"http://127.0.0.1:{panel_port}/"
         import re
@@ -264,15 +264,15 @@ def main():
             raise AssertionError(("Panel state did not converge", snapshot))
 
         snapshot = wait_panel(lambda s: len(s["sessions"]) == 2)
-        assert {s["id"]: s["rounds"] for s in snapshot["sessions"]} == {"A": 95, "B": 45}, snapshot
+        assert {s["id"]: s["rounds"] for s in snapshot["sessions"]} == {"A": 90, "B": 45}, snapshot
         checks.append({"name": "Real completion hooks populate independent panel rows"})
         send("Session B remains at 45", 45, "B")
-        send("Native compact excluded", 96, "A", compact=True)
+        send("Native compact excluded", 91, "A", compact=True)
         send("First request after compact", 1, "A")
-        send("Second cycle at 94", 94, "A")
-        send("Second cycle at 95 JSON", 95, "A", expected=950001)
+        send("Second cycle at 89", 89, "A")
+        send("Second cycle at 90 JSON", 90, "A", expected=950001)
         send("Second recovery", 1, "A")
-        send("Unrelated API at 95", 95, "C", model="other/test-model")
+        send("Unrelated API at 90", 90, "C", model="other/test-model")
         wait_panel(lambda s: any(r["id"] == "A" and r["rounds"] == 1 for r in s["sessions"]))
         catalog.execute("DELETE FROM threads WHERE id = 'B'")
         catalog.commit()

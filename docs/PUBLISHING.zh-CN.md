@@ -15,7 +15,7 @@ npm run pack:check
 git remote -v
 git remote set-url origin "https://github.com/YOUR_NAME/magpie-save-xingchi-api-95.git"
 git add .gitignore .github package.json src test scripts docs examples README.md README.zh-CN.md CHANGELOG.md LICENSE
-git commit -m "Match upstream API origin and signal compaction at 95 history rounds"
+git commit -m "Signal compaction at 90 history rounds and tolerate dashboard port conflicts"
 git push -u origin HEAD:main
 ```
 
@@ -37,14 +37,14 @@ magpie plugin add github:YOUR_NAME/magpie-save-xingchi-api-95
 
 仓库代码即可安装，npm 发布和 GitHub Release 都不是这个安装方式的前提。若要固定某个 Git ref，可以在来源后加 `#v0.1.0` 或提交号，前提是仓库存在该 ref。
 
-v0.1.1 安装后默认启用，预设容量为 100 万，压缩信号为 950001。低于该信号的客户端自动压缩阈值可直接使用。下面的 Options 命令仅在需要覆盖默认值时执行。
+v0.2.2 安装后默认启用，达到 90 轮后发送 950001 tokens 压缩信号，并在面板端口占用时继续加载压缩中间件。若一轮响应中包含工具调用，会等工具链完成后发送信号。下面的 Options 命令仅在需要覆盖默认值时执行。
 
 ```powershell
-magpie plugin options github:YOUR_NAME/magpie-save-xingchi-api-95 '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","roundLimit":95,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options github:YOUR_NAME/magpie-save-xingchi-api-95 '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
 magpie plugin list --json
 ```
 
-界面中应看到 `Save Xingchi API 95` 和 `onProvider`、`onEvent`、`onResponse`。旧版轮次保护插件若同时作用于这条请求，应在启用新版前停用。
+界面中应看到 `Save Xingchi API 90` 和 `onProvider`、`onEvent`、`onResponse`。旧版轮次保护插件若同时作用于这条请求，应在启用新版前停用。
 
 ## 后续更新
 

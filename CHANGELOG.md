@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- Trigger the compaction signal at 90 assistant/tool history rounds.
+- Defer the signal while a response contains tool calls so Codex can finish the active tool sequence first.
+- Keep the middleware and completion observer loaded when the optional dashboard port is occupied.
+- Add regression coverage for the round boundary and dashboard startup failure.
+
 ## 0.2.1
 
 - Recognize desktop WebView2 `wails.localhost` origins when opening the local dashboard.

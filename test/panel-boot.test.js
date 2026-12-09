@@ -27,7 +27,7 @@ async function boot(hostname, service = "", options = {}) {
 test("desktop WebView2 and loopback origins navigate to the local dashboard", async () => {
   for (const hostname of ["wails.localhost", "localhost", "127.0.0.1", "127.0.0.2", "::1", "[::1]", ""]) {
     const { target } = await boot(hostname);
-    assert.equal(new URL(target).origin, "http://127.0.0.1:3498", hostname);
+    assert.equal(new URL(target).origin, "http://127.0.0.1:3499", hostname);
     assert.equal(new URL(target).searchParams.get("theme"), "dark");
   }
 });
