@@ -1,4 +1,4 @@
-# Magpie Save Xingchi API 90
+# Magpie magpie-xingchi-90-autocompact
 
 当 Magpie 实际选中的上游 API 地址匹配 `https://api.xingchiapi.com/v1` 时，在 Codex Responses 会话每个上下文窗口达到 90 个助手/工具响应轮次后发送原生自动压缩信号。压缩请求本身不计入轮次；压缩后从新上下文窗口重新计数，因此下一组 90 轮会再次发送信号。
 
@@ -16,7 +16,7 @@
 magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
 ```
 
-没有保存过自定义设置时，安装后即可使用默认设置。现有安装升级后，请在 **插件 → 已安装 → Save Xingchi API 90 → Options** 中保存以下对象，以覆盖旧的显式设置：
+没有保存过自定义设置时，安装后即可使用默认设置。现有安装升级后，请在 **插件 → 已安装 → magpie-xingchi-90-autocompact → Options** 中保存以下对象，以覆盖旧的显式设置：
 
 ```json
 {
@@ -84,8 +84,8 @@ npm run pack:check
 
 ## GitHub 发布与安装
 
-仓库根目录应包含 `package.json` 和 `src/`。发布到自己的仓库后，在 Magpie 插件页面填写 `github:你的用户名/magpie-save-xingchi-api-95`，或使用 `magpie plugin add` 安装。完整的首次发布、更新和配置命令见 [GitHub 发布指南](docs/PUBLISHING.zh-CN.md)。
+仓库根目录应包含 `package.json` 和 `src/`。发布到自己的仓库后，在 Magpie 插件页面填写 `github:你的用户名/magpie-xingchi-90-autocompact`，或使用 `magpie plugin add` 安装。完整的首次发布、更新和配置命令见 [GitHub 发布指南](docs/PUBLISHING.zh-CN.md)。
 
 代码改编自 [Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100)，保留 MIT 许可证。中间件结构依据 [Magpie 官方插件文档](https://usemagpie.ai/docs/zh/plugins)，使用 `onProvider`、`onEvent` 和 `onResponse`。宿主中间件使用同步纯 JavaScript，每个请求有自己的 `ctx.state`。
 
-升级自 v0.1.0 时，如果之前已经保存了 `enabled: false` 或 `contextWindowTokens: 0`，这些显式设置仍会覆盖新版默认值。可在 Options 中恢复新版默认对象，或运行 `magpie plugin options github:linxiazhixi/magpie-save-xingchi-api-95 off` 移除旧覆盖设置。
+升级自 v0.1.0 时，如果之前已经保存了 `enabled: false` 或 `contextWindowTokens: 0`，这些显式设置仍会覆盖新版默认值。可在 Options 中恢复新版默认对象，或运行 `magpie plugin options github:linxiazhixi/magpie-xingchi-90-autocompact off` 移除旧覆盖设置。

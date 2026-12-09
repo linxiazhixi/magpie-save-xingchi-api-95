@@ -1,4 +1,4 @@
-# Magpie Save Xingchi API 90
+# Magpie magpie-xingchi-90-autocompact
 
 Signal native Codex compaction every 90 assistant/tool response rounds in each context window when Magpie's selected upstream API matches `https://api.xingchiapi.com/v1`. Compaction requests are excluded from the count. After compaction, the new context window starts a fresh cycle, so the next 90 rounds trigger another signal.
 
@@ -16,7 +16,7 @@ Add the local directory in Magpie's plugin page, or run in PowerShell:
 magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
 ```
 
-Installation uses the defaults when no saved options override them. To apply these values to an existing installation, update the plugin and save these options in **Plugins → Installed → Save Xingchi API 90 → Options**:
+Installation uses the defaults when no saved options override them. To apply these values to an existing installation, update the plugin and save these options in **Plugins → Installed → magpie-xingchi-90-autocompact → Options**:
 
 ```json
 {
@@ -84,8 +84,8 @@ At 90 rounds the middleware raises client-visible `usage.total_tokens` to 950001
 
 ## GitHub distribution
 
-Keep `package.json` and `src/` at the repository root, then install the published repository with `magpie plugin add github:OWNER/magpie-save-xingchi-api-95`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for commands.
+Keep `package.json` and `src/` at the repository root, then install the published repository with `magpie plugin add github:OWNER/magpie-xingchi-90-autocompact`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for commands.
 
 Adapted from [Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100) under MIT. Middleware follows the [Magpie plugin documentation](https://usemagpie.ai/docs/zh/plugins), using synchronous JavaScript and request-local `ctx.state`.
 
-When upgrading from 0.1.0, previously saved explicit options still apply. Clear old overrides with `magpie plugin options github:linxiazhixi/magpie-save-xingchi-api-95 off` to use the new defaults, or save the updated options above.
+When upgrading from 0.1.0, previously saved explicit options still apply. Clear old overrides with `magpie plugin options github:linxiazhixi/magpie-xingchi-90-autocompact off` to use the new defaults, or save the updated options above.

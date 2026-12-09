@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- Rename the package and Magpie plugin to `magpie-xingchi-90-autocompact`.
+
+
 ## 0.2.2
 
 - Trigger the compaction signal at 90 assistant/tool history rounds.

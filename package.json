@@ -1,7 +1,7 @@
 {
-  "name": "magpie-save-xingchi-api-95",
-  "version": "0.2.2",
-  "description": "Signal native Codex compaction every 90 response rounds when the selected upstream API matches Xingchi.",
+  "name": "magpie-xingchi-90-autocompact",
+  "version": "0.2.3",
+  "description": "Signal native Codex auto-compaction every 90 Xingchi response rounds.",
   "type": "module",
   "main": "./src/plugin-host.js",
   "files": [
@@ -16,9 +16,18 @@
     "examples/",
     "test/"
   ],
-  "keywords": ["magpie", "magpie-plugin", "xingchi", "codex", "compaction", "api-origin"],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "xingchi",
+    "codex",
+    "compaction",
+    "api-origin"
+  ],
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test test/guard.test.js test/panel-boot.test.js",
     "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/guard.test.js test/panel-boot.test.js",
@@ -26,27 +35,43 @@
     "pack:check": "npm pack --dry-run --ignore-scripts"
   },
   "magpie": {
-    "name": "Save Xingchi API 90",
+    "name": "magpie-xingchi-90-autocompact",
     "summary": {
-      "en": "Enabled by default for Xingchi API. Signal Codex compaction at 90 assistant/tool history rounds with a 1M context preset.",
-      "zh": "安装后默认启用星驰 API 保护，90 个助手/工具历史轮次发出压缩信号，预设上下文容量 100 万。"
+      "en": "Signal native Codex auto-compaction at 90 assistant/tool history rounds for the Xingchi API.",
+      "zh": "星驰 API 达到 90 个助手/工具历史轮次后发送 Codex 原生自动压缩信号。"
     },
     "middleware": "./src/guard.middleware.js",
     "hooks": "./src/progress.hooks.js",
     "page": {
       "title": "Xingchi Sessions",
-      "titles": {"zh": "星驰会话轮次"},
+      "titles": {
+        "zh": "星驰会话轮次"
+      },
       "file": "ui/panel.html",
-      "service": {"port": 3499, "option": "panelPort"}
+      "service": {
+        "port": 3499,
+        "option": "panelPort"
+      }
     },
     "panels": [
-      {"slot": "settings", "title": "Xingchi Sessions", "titles": {"zh": "星驰会话轮次"}, "file": "ui/panel.html"}
+      {
+        "slot": "settings",
+        "title": "Xingchi Sessions",
+        "titles": {
+          "zh": "星驰会话轮次"
+        },
+        "file": "ui/panel.html"
+      }
     ],
     "options": {
       "enabled": true,
       "apiUrl": "https://api.xingchiapi.com/v1",
-      "agents": ["codex"],
-      "protocols": ["responses"],
+      "agents": [
+        "codex"
+      ],
+      "protocols": [
+        "responses"
+      ],
       "roundLimit": 90,
       "contextWindowTokens": 1000000,
       "compactionRatio": 0.95,
