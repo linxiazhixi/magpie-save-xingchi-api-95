@@ -65,6 +65,12 @@ loading and signaling at 90 rounds.
 
 ## Limits
 
+Version 0.2.4 adds three Node dashboard recovery tests (19 total) and a Bun
+host-overlap test (six total). The host test occupies a loopback port, releases
+it, verifies automatic binding, then replaces the host and verifies that the
+previous token is rejected. The page test verifies credential renewal and
+resumed reads while ordinary forbidden responses remain forbidden.
+
 The isolated tests verify the Magpie middleware's client-visible signal and the host's
 tolerance of an occupied panel port. They do not run a live Codex conversation
 through its native auto-compaction lifecycle, so a real client compaction remains

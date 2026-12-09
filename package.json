@@ -1,6 +1,6 @@
 {
   "name": "magpie-xingchi-90-autocompact",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Signal native Codex auto-compaction every 90 Xingchi response rounds.",
   "type": "module",
   "main": "./src/plugin-host.js",
@@ -29,8 +29,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/guard.test.js test/panel-boot.test.js",
-    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --test test/guard.test.js test/panel-boot.test.js",
+    "test": "node --test test/guard.test.js test/panel-boot.test.js test/dashboard-recovery.test.js",
+    "check": "node --check src/policy.js && node --check src/guard.middleware.js && node --check src/dashboard-host.js && npm test",
     "test:panel": "bun test test/progress-store.bun.test.js test/dashboard-failure.bun.test.js",
     "pack:check": "npm pack --dry-run --ignore-scripts"
   },

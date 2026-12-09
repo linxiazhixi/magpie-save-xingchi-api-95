@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4
+
+- Automatically retry the dashboard port after overlapping plugin hosts release it.
+- Renew the dashboard token after a host reload without losing search or scroll position.
+- Add regression tests for port recovery, expired credentials and unrelated-origin rejection.
+
 ## 0.2.3
 
 - Rename the package and Magpie plugin to `magpie-xingchi-90-autocompact`.

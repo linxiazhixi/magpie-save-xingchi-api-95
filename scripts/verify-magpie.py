@@ -232,7 +232,7 @@ def main():
         import re
         with http.open(panel_url, timeout=5) as response:
             panel_html = response.read().decode()
-        token = re.search(r'const token = "([0-9a-f]+)"', panel_html).group(1)
+        token = re.search(r'let token = "([0-9a-f]+)"', panel_html).group(1)
         try:
             http.open(panel_url + "api/sessions", timeout=5)
             raise AssertionError("Panel API allowed a request without its token")
