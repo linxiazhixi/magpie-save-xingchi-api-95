@@ -122,11 +122,12 @@ export function createProgressStore({
     await ready;
   }
 
-  async function save() {
+  async function commit(next) {
     await mkdir(dirname(path), { recursive: true });
     const temporary = `${path}.next`;
-    await writeFile(temporary, JSON.stringify({ version: 1, sessions: [...rows.values()] }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ version: 1, sessions: [...next.values()] }), { mode: 0o600 });
     await rename(temporary, path);
+    rows = next;
   }
 
   function serial(operation) {
@@ -141,6 +142,7 @@ export function createProgressStore({
     const wanted = [...rows.keys()].filter((id) =>
       !native?.has(id) && !deleted.has(id) && !(native !== null && rows.get(id).catalogSeen));
     const rollouts = wanted.length ? await rolloutIndex(codexHome, wanted) : new Map();
+    const next = new Map(rows);
     let changed = false;
     for (const [id, row] of rows) {
       const entry = native?.get(id);
@@ -150,7 +152,7 @@ export function createProgressStore({
       const pathNow = entry?.path || rollouts.get(id);
       const fileDeleted = !entry && row.path && !pathNow && !await existing(row.path);
       if (deleted.has(id) || catalogDeleted || fileDeleted) {
-        rows.delete(id);
+        next.delete(id);
         changed = true;
         continue;
       }
@@ -158,12 +160,22 @@ export function createProgressStore({
         const title = entry?.title || row.title || id;
         const catalogSeen = Boolean(row.catalogSeen || entry);
         if (row.path !== pathNow || row.title !== title || row.catalogSeen !== catalogSeen || !row.bound) {
-          Object.assign(row, { path: pathNow || row.path, title, catalogSeen, bound: true });
+          next.set(id, { ...row, path: pathNow || row.path, title, catalogSeen, bound: true });
           changed = true;
         }
       }
     }
-    if (changed) await save();
+    if (changed) await commit(next);
+  }
+
+  async function inspectExistingSessions() {
+    // Complete every read before removing anything. If any source is locked or
+    // unreadable, callers retain all rows instead of treating that as deletion.
+    if (!(await stat(codexHome)).isDirectory()) throw new Error("Codex home unavailable");
+    const deleted = await trashedSessions(dataDirectory);
+    const native = await catalog(codexHome);
+    const rollouts = await rolloutIndex(codexHome, [...rows.keys()]);
+    return { deleted, native, rollouts };
   }
 
   return {
@@ -174,12 +186,13 @@ export function createProgressStore({
         // Completion notifications can finish out of order. Their captured
         // observation time is set in onRequest, before any response arrives.
         if (old && old.observedAt > progress.observedAt) return;
-        rows.set(progress.id, { ...old, ...progress });
-        if (rows.size > 512) {
-          const oldest = [...rows.values()].sort((a, b) => a.updatedAt - b.updatedAt);
-          for (const row of oldest.slice(0, rows.size - 512)) rows.delete(row.id);
+        const next = new Map(rows);
+        next.set(progress.id, { ...old, ...progress });
+        if (next.size > 512) {
+          const oldest = [...next.values()].sort((a, b) => a.updatedAt - b.updatedAt);
+          for (const row of oldest.slice(0, next.size - 512)) next.delete(row.id);
         }
-        await save();
+        await commit(next);
         lastRefresh = 0;
       });
     },
@@ -201,6 +214,36 @@ export function createProgressStore({
             id, title, rounds, limit, signalSent, updatedAt,
           }));
         return { sessions, warning, pending: rows.size - sessions.length, refreshedAt: Date.now() };
+      });
+    },
+    remove(id) {
+      const validId = sessionId(id);
+      if (!validId) return Promise.reject(new Error("Invalid session ID"));
+      return serial(async () => {
+        const next = new Map(rows);
+        const removed = next.delete(validId);
+        if (removed) await commit(next);
+        lastRefresh = 0;
+        return { removed: removed ? 1 : 0 };
+      });
+    },
+    cleanupDeleted() {
+      return serial(async () => {
+        const { deleted, native, rollouts } = await inspectExistingSessions();
+        const next = new Map(rows);
+        let removed = 0;
+        for (const [id, row] of rows) {
+          const existsInCatalog = native?.has(id) === true;
+          const catalogDeleted = native !== null && row.catalogSeen && !existsInCatalog;
+          const existsInRollouts = existsInCatalog || rollouts.has(id) || Boolean(row.path && await existing(row.path));
+          if (deleted.has(id) || catalogDeleted || (!existsInCatalog && !existsInRollouts)) {
+            next.delete(id);
+            removed++;
+          }
+        }
+        if (removed) await commit(next);
+        lastRefresh = 0;
+        return { removed };
       });
     },
   };

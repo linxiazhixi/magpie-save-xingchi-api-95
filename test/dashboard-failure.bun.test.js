@@ -2,6 +2,8 @@ import { test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
+import { mkdir, writeFile } from "node:fs/promises";
 import plugin from "../src/plugin-host.js";
 import { dashboardHost, createDashboardHost } from "../src/dashboard-host.js";
 import { onProvider, onEvent } from "../src/guard.middleware.js";
@@ -61,6 +63,48 @@ test("overlapping hosts recover on the same port and reject the previous token",
     host.close();
     next?.close();
     occupied.stop(true);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("dashboard actions clean deleted rows and re-add a manually removed row at its actual count", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "xingchi-dashboard-actions-"));
+  const codexHome = join(directory, "codex");
+  const rollout = join(codexHome, "sessions", "rollout-active-session.jsonl");
+  await mkdir(join(codexHome, "sessions"), { recursive: true });
+  await writeFile(rollout, "");
+  const database = new Database(join(codexHome, "state_5.sqlite"));
+  database.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)");
+  database.query("INSERT INTO threads VALUES ('active-session', 'Active', ?)").run(rollout);
+  database.close();
+  const host = createDashboardHost({ directory }, { panelPort: 0 }, { codexHome });
+  try {
+    const base = `http://127.0.0.1:${host.server.port}/`;
+    const html = await (await fetch(base)).text();
+    const token = /let token = "([a-f0-9]{64})"/.exec(html)[1];
+    const headers = { Authorization: `Bearer ${token}` };
+    const call = (path, method = "GET") => fetch(`${base}${path}`, { method, headers });
+    await host.store.record({ id: "active-session", rounds: 7, limit: 90, updatedAt: 1, observedAt: 1 });
+    await host.store.record({ id: "missing-session", rounds: 12, limit: 90, updatedAt: 1, observedAt: 1 });
+    let response = await call("api/sessions");
+    expect((await response.json()).sessions.map(row => row.id)).toEqual(["active-session"]);
+
+    response = await call("api/sessions/cleanup", "POST");
+    expect(await response.json()).toEqual({ removed: 1 });
+    response = await call("api/sessions", "POST");
+    expect(response.status).toBe(405);
+
+    response = await call("api/sessions/active-session", "DELETE");
+    expect(await response.json()).toEqual({ removed: 1 });
+    response = await call("api/sessions");
+    expect((await response.json()).sessions).toEqual([]);
+
+    await host.store.record({ id: "active-session", rounds: 37, limit: 90, updatedAt: 2, observedAt: 2 });
+    response = await call("api/sessions");
+    expect((await response.json()).sessions.map(row => [row.id, row.rounds]))
+      .toEqual([["active-session", 37]]);
+  } finally {
+    host.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

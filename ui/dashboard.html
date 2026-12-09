@@ -11,16 +11,20 @@
     body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.6 "Segoe UI Variable","Microsoft YaHei",sans-serif; }
     main { max-width:1060px; margin:auto; padding:24px; }
     header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; }
+    .header-actions { display:flex; align-items:center; gap:8px; }
     h1 { margin:0; font-size:20px; font-weight:650; letter-spacing:.02em; }
     .intro { margin:4px 0 0; color:var(--muted); font-size:12px; }
     button,input { font:inherit; color:var(--fg); background:var(--surface); border:1px solid var(--line); border-radius:7px; padding:7px 12px; }
     button { cursor:pointer; white-space:nowrap; }
     button:hover { border-color:var(--accent); }
+    button:disabled { cursor:wait; opacity:.65; }
+    .remove { padding:5px 10px; }
     button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
     .tools { display:flex; gap:16px; align-items:center; justify-content:space-between; margin:0 0 12px; }
     input { width:min(360px,100%); }
     #updated { color:var(--muted); font-size:12px; text-align:right; }
     #notice { margin:10px 0; color:var(--warn); }
+    #result { margin:10px 0; color:var(--accent); }
     #empty { color:var(--muted); text-align:center; padding:46px 20px; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
     #empty strong { display:block; color:var(--fg); font-weight:500; margin-bottom:6px; }
     .table { overflow:auto; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
@@ -39,25 +43,29 @@
     .near .state { color:var(--warn); }
     footer { margin-top:14px; color:var(--muted); font-size:12px; }
     [hidden] { display:none!important; }
-    @media(max-width:600px) { main { padding:16px; } .tools { align-items:flex-start; flex-direction:column; gap:8px; } #updated { text-align:left; } h1 { font-size:18px; } }
+    @media(max-width:600px) { main { padding:16px; } header { align-items:flex-start; flex-direction:column; } .tools { align-items:flex-start; flex-direction:column; gap:8px; } #updated { text-align:left; } h1 { font-size:18px; } }
   </style>
 </head>
 <body>
 <main>
   <header>
     <div><h1>星驰会话轮次</h1><p class="intro">每个会话独立显示最近一次星驰响应的历史轮数</p></div>
-    <button id="refresh" type="button">刷新</button>
+    <div class="header-actions">
+      <button id="cleanup" type="button" title="清理已删除或无法匹配本机会话的旧记录">清理已删除会话</button>
+      <button id="refresh" type="button">刷新</button>
+    </div>
   </header>
   <div class="tools">
     <input id="search" type="search" placeholder="搜索会话名称或 ID" aria-label="搜索会话">
     <span id="updated" role="status">正在读取…</span>
   </div>
   <p id="notice" role="alert" hidden></p>
+  <p id="result" role="status" hidden></p>
   <div id="empty" hidden><strong>暂无星驰会话记录</strong><span>本插件更新后，星驰请求成功返回且匹配本机会话时会显示在这里。</span></div>
   <div class="table" id="table" hidden>
-    <table><thead><tr><th>会话</th><th>历史轮数</th><th>最近状态</th><th>最近星驰响应</th></tr></thead><tbody id="rows"></tbody></table>
+    <table><thead><tr><th>会话</th><th>历史轮数</th><th>最近状态</th><th>最近星驰响应</th><th aria-label="操作"></th></tr></thead><tbody id="rows"></tbody></table>
   </div>
-  <footer>每 2 秒同步一次。会话删除后自动移除显示。提前压缩后的轮数会在下一次星驰响应完成时更新。</footer>
+  <footer>每 2 秒同步一次。清理会移除已删除或无法匹配本机的旧记录。单条移除只影响面板；会话再次收到星驰响应后会按请求历史轮数重新显示。</footer>
 </main>
 <script>
 (() => {
@@ -66,10 +74,11 @@
   document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "dark";
   let sessions = [];
   let loading = false;
-  let lastRenewal = -Infinity;
+  let mutating = false;
   const rows = document.getElementById("rows");
   const notice = document.getElementById("notice");
   const updated = document.getElementById("updated");
+  const result = document.getElementById("result");
   const time = value => new Date(value).toLocaleTimeString("zh-CN", {hour:"2-digit",minute:"2-digit",second:"2-digit"});
   function cell(text, className) {
     const node = document.createElement("td");
@@ -111,32 +120,47 @@
       bar.append(fill);
       count.append(digits, limit, bar);
       const status = session.signalSent ? "已发出压缩信号" : session.rounds >= session.limit - 10 ? "接近阈值" : "未达阈值";
-      row.append(name, count, cell(status, "state"), cell(time(session.updatedAt), "state"));
+      const actions = cell("");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.textContent = "删除";
+      remove.title = "只移除面板记录；继续会话后会重新显示";
+      remove.disabled = mutating || loading;
+      remove.addEventListener("click", () => removeSession(session));
+      actions.append(remove);
+      row.append(name, count, cell(status, "state"), cell(time(session.updatedAt), "state"), actions);
       rows.append(row);
     }
   }
+  async function renewToken() {
+    const page = await fetch("./", { cache:"no-store", signal:AbortSignal.timeout(8000) });
+    if (!page.ok) throw new Error("renewal");
+    const match = /let token = "([a-f0-9]{64})"/.exec(await page.text());
+    if (!match) throw new Error("renewal");
+    token = match[1];
+  }
+  async function api(path, options = {}) {
+    const send = () => fetch(path, {
+      ...options,
+      headers: { ...(options.headers || {}), Authorization:`Bearer ${token}` },
+      cache:"no-store",
+      signal:AbortSignal.timeout(8000)
+    });
+    let response = await send();
+    // Retry a mutation only when the server explicitly rejected its old token.
+    if (response.status === 403 && response.headers.get("X-Magpie-Session-Expired") === "1") {
+      await renewToken();
+      response = await send();
+    }
+    return response;
+  }
   async function refresh() {
-    if (loading || document.hidden) return;
+    if (loading || mutating || document.hidden) return;
     loading = true;
+    updateControls();
     try {
-      const readSessions = () => fetch("api/sessions", {
-        headers: {Authorization:`Bearer ${token}`},
-        cache:"no-store",
-        signal:AbortSignal.timeout(8000)
-      });
-      let response = await readSessions();
-      // A host reload rotates the token while an already-open page survives.
-      // Re-read this service's HTML to renew it, retaining search and scroll.
-      if (response.status === 403 && response.headers.get("X-Magpie-Session-Expired") === "1" &&
-          Date.now() - lastRenewal >= 5000) {
-        lastRenewal = Date.now();
-        const page = await fetch("./", { cache:"no-store", signal:AbortSignal.timeout(8000) });
-        if (!page.ok) throw new Error("renewal");
-        const match = /let token = "([a-f0-9]{64})"/.exec(await page.text());
-        if (!match) throw new Error("renewal");
-        token = match[1];
-        response = await readSessions();
-      }
+      const response = await api("api/sessions");
       if (!response.ok) throw new Error("request");
       const snapshot = await response.json();
       sessions = snapshot.sessions;
@@ -149,10 +173,47 @@
       notice.hidden = false;
     } finally {
       loading = false;
+      updateControls();
     }
+  }
+  function updateControls() {
+    document.getElementById("cleanup").disabled = mutating || loading;
+    document.getElementById("refresh").disabled = mutating || loading;
+    render();
+  }
+  async function mutate(path, method, successMessage) {
+    if (mutating || loading) return;
+    mutating = true;
+    updateControls();
+    try {
+      const response = await api(path, { method });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => ({}));
+        result.textContent = failure.error || "操作失败，请刷新后重试。";
+      } else {
+        result.textContent = successMessage(await response.json());
+      }
+    } catch {
+      result.textContent = "暂时无法确认操作结果，请刷新后核对记录。";
+    } finally {
+      result.hidden = false;
+      mutating = false;
+      updateControls();
+      await refresh();
+    }
+  }
+  function removeSession(session) {
+    return mutate(`api/sessions/${encodeURIComponent(session.id)}`, "DELETE", () =>
+      "已从面板移除该记录；会话下次收到星驰响应后会重新显示。");
+  }
+  function cleanupDeleted() {
+    return mutate("api/sessions/cleanup", "POST", data => data.removed
+      ? `已清理 ${data.removed} 条已删除或无法匹配的会话记录。`
+      : "没有发现已删除或无法匹配的会话记录。");
   }
   document.getElementById("search").addEventListener("input", render);
   document.getElementById("refresh").addEventListener("click", refresh);
+  document.getElementById("cleanup").addEventListener("click", cleanupDeleted);
   document.addEventListener("visibilitychange", refresh);
   // Magpie's settings panel sizes its iframe using this documented bridge
   // message. Continue reporting size after the bridge page navigates here.

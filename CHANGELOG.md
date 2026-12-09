@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5
+
+- Add cleanup beside Refresh for deleted and unmatched local session records.
+- Add per-session panel-only deletion; a later successful Xingchi response restores the row with its current history count.
+- Preserve records on session scan or save failure and keep the Codex conversation untouched.
+- Add regression coverage for cleanup, removal, reappearance and dashboard controls.
+
 ## 0.2.4
 
 - Automatically retry the dashboard port after overlapping plugin hosts release it.

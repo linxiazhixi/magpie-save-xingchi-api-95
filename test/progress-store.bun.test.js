@@ -97,3 +97,63 @@ test("rollout-only sessions disappear after their file is deleted, unknown ident
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("manual cleanup removes unmatched rows but retains active and archived sessions", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xingchi-panel-cleanup-"));
+  try {
+    const dataDirectory = join(root, "magpie");
+    const codexHome = join(root, "codex");
+    const archived = join(codexHome, "archived_sessions", "rollout-archived-session.jsonl");
+    const active = join(codexHome, "sessions", "rollout-active-session.jsonl");
+    await mkdir(join(codexHome, "archived_sessions"), { recursive: true });
+    await mkdir(join(codexHome, "sessions"), { recursive: true });
+    await writeFile(archived, "");
+    await writeFile(active, "");
+    const database = new Database(join(codexHome, "state_5.sqlite"));
+    database.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)");
+    database.query("INSERT INTO threads VALUES (?, ?, ?)").run("active-session", "Active", active);
+    const store = createProgressStore({ dataDirectory, codexHome });
+    for (const id of ["active-session", "archived-session", "unmatched-session"]) {
+      await store.record({ id, rounds: 13, limit: 90, updatedAt: 1, observedAt: 1 });
+    }
+    await store.snapshot(true);
+    expect((await store.cleanupDeleted()).removed).toBe(1);
+    expect((await store.snapshot(true)).sessions.map(s => s.id).sort())
+      .toEqual(["active-session", "archived-session"]);
+    database.close();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("manual cleanup fails closed and single-row removal can be recreated with current rounds", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xingchi-panel-actions-"));
+  try {
+    const codexHome = join(root, "codex");
+    await mkdir(codexHome);
+    const database = join(codexHome, "state_5.sqlite");
+    const db = new Database(database);
+    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)");
+    db.query("INSERT INTO threads VALUES ('active-session', 'Active', '')").run();
+    db.close();
+    const store = createProgressStore({ dataDirectory: join(root, "data"), codexHome });
+    await store.record({ id: "active-session", rounds: 22, limit: 90, updatedAt: 1, observedAt: 1 });
+    await store.snapshot(true);
+    await writeFile(database, "not a sqlite database");
+    await expect(store.cleanupDeleted()).rejects.toThrow();
+    expect((await store.snapshot(true)).sessions.map(s => [s.id, s.rounds]))
+      .toEqual([["active-session", 22]]);
+    expect(await store.remove("active-session")).toEqual({ removed: 1 });
+    expect((await store.snapshot(true)).sessions).toEqual([]);
+    await rm(database);
+    const restoredDb = new Database(database);
+    restoredDb.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)");
+    restoredDb.query("INSERT INTO threads VALUES ('active-session', 'Active', '')").run();
+    restoredDb.close();
+    await store.record({ id: "active-session", rounds: 37, limit: 90, updatedAt: 2, observedAt: 2 });
+    expect((await store.snapshot(true)).sessions.map(s => [s.id, s.rounds]))
+      .toEqual([["active-session", 37]]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -50,6 +50,8 @@ Version 0.2.0 adds a sidebar page and a **Settings → Plugins** panel. Each row
 
 Only successful matched local requests observed after installation are recorded. The panel associates them with the read-only Codex catalog (`$CODEX_HOME/state_*.sqlite`), rollout files under `sessions` and `archived_sessions`, and Magpie's session trash manifests. Catalog deletion or moving a session to Magpie's trash removes its row at the next synchronization. Archiving preserves it. Read errors retain existing rows with a warning. Unknown session identities remain pending until a local session can be matched. Remote/WSL session stores require an instance in the corresponding environment.
 
+The **Clean deleted sessions** button beside Refresh removes deleted and unmatched local panel records, including stale pending records. Active and archived sessions remain. Scan or save failures preserve records. Each row's **Delete** button removes only panel metadata, leaving the Codex conversation and compaction calculation intact. A later successful Xingchi response restores the row using the full history count from that request; after compaction it reflects the shortened history.
+
 After early compaction, the next completed Xingchi response updates the displayed history count. “Signal sent” reports the plugin's signal, not confirmed client compaction.
 
 The 90-round guard count includes assistant responses and tool calls. If round 90 is a tool call, the plugin waits for the call sequence to finish and signals on the final response, even if that is round 91 or later. It differs from user-message count and does not establish a universal Xingchi limit.

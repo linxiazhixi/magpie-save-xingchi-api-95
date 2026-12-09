@@ -1,6 +1,6 @@
 {
   "name": "magpie-xingchi-90-autocompact",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Signal native Codex auto-compaction every 90 Xingchi response rounds.",
   "type": "module",
   "main": "./src/plugin-host.js",

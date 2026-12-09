@@ -11,16 +11,18 @@ const source = /<script>([\s\S]*?)<\/script>/.exec(html)[1].replace("__SESSION_T
 async function boot(replies) {
   const calls = [];
   const nodes = new Map();
+  const element = () => ({ value: "", textContent: "", hidden: false, disabled: false,
+    children: [], style: {}, addEventListener(type, handler) { this[`on${type}`] = handler; },
+    replaceChildren(...children) { this.children = children; }, append(...children) { this.children.push(...children); } });
   const node = id => {
-    if (!nodes.has(id)) nodes.set(id, { value: "", textContent: "", hidden: false,
-      addEventListener() {}, replaceChildren() {} });
+    if (!nodes.has(id)) nodes.set(id, element());
     return nodes.get(id);
   };
   const context = {
     URLSearchParams, AbortSignal, Date, parent: {}, window: {},
     location: { search: "?theme=light" },
     document: { hidden: false, documentElement: { dataset: {} },
-      getElementById: node, querySelector: node, addEventListener() {} },
+      getElementById: node, querySelector: () => element(), createElement: element, addEventListener() {} },
     ResizeObserver: class { observe() {} }, setInterval() {},
     fetch: async (url, options) => {
       calls.push({ url, options });
@@ -36,6 +38,10 @@ async function boot(replies) {
   return { calls, nodes };
 }
 
+async function drain() {
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+}
+
 test("open dashboard renews an expired host token then resumes polling", async () => {
   const result = await boot([
     new Response("Forbidden", { status: 403, headers: { "X-Magpie-Session-Expired": "1" } }),
@@ -46,6 +52,37 @@ test("open dashboard renews an expired host token then resumes polling", async (
   assert.equal(result.calls[0].options.headers.Authorization, `Bearer ${oldToken}`);
   assert.equal(result.calls[2].options.headers.Authorization, `Bearer ${newToken}`);
   assert.equal(result.nodes.get("notice").hidden, true);
+  assert.equal(typeof result.nodes.get("cleanup").onclick, "function");
+});
+
+test("session delete control removes only that row and refreshes the panel", async () => {
+  const session = { id: "active-session", title: "Active", rounds: 37, limit: 90, signalSent: false, updatedAt: Date.now() };
+  const result = await boot([
+    Response.json({ sessions: [session], pending: 0, refreshedAt: Date.now() }),
+    Response.json({ removed: 1 }),
+    Response.json({ sessions: [], pending: 0, refreshedAt: Date.now() }),
+  ]);
+  const remove = result.nodes.get("rows").children[0].children[4].children[0];
+  assert.match(remove.title, /只移除面板记录/);
+  remove.onclick();
+  await drain();
+  assert.equal(result.calls[1].url, "api/sessions/active-session");
+  assert.equal(result.calls[1].options.method, "DELETE");
+  assert.equal(result.nodes.get("result").textContent.includes("重新显示"), true);
+  assert.deepEqual(result.calls.map(call => call.url), ["api/sessions", "api/sessions/active-session", "api/sessions"]);
+});
+
+test("cleanup control posts cleanup and reports the removed record count", async () => {
+  const result = await boot([
+    Response.json({ sessions: [], pending: 1, refreshedAt: Date.now() }),
+    Response.json({ removed: 1 }),
+    Response.json({ sessions: [], pending: 0, refreshedAt: Date.now() }),
+  ]);
+  result.nodes.get("cleanup").onclick();
+  await drain();
+  assert.equal(result.calls[1].url, "api/sessions/cleanup");
+  assert.equal(result.calls[1].options.method, "POST");
+  assert.match(result.nodes.get("result").textContent, /清理 1 条/);
 });
 
 test("ordinary forbidden response does not renew credentials", async () => {

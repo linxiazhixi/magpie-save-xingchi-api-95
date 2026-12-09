@@ -63,13 +63,18 @@ passed 16 Node tests, five Bun tests and all 14 isolated-host checks. An occupie
 dashboard port logged a warning but did not prevent the guard middleware from
 loading and signaling at 90 rounds.
 
-## Limits
-
 Version 0.2.4 adds three Node dashboard recovery tests (19 total) and a Bun
 host-overlap test (six total). The host test occupies a loopback port, releases
 it, verifies automatic binding, then replaces the host and verifies that the
 previous token is rejected. The page test verifies credential renewal and
 resumed reads while ordinary forbidden responses remain forbidden.
+
+Version 0.2.5 adds cleanup beside Refresh and panel-only row deletion. Tests
+exercise the actual inline button handlers, authenticated mutations, cleanup
+of pending records, retention of active and archived sessions, failure without
+data loss, and restoration of a removed session at its current history count.
+
+## Limits
 
 The isolated tests verify the Magpie middleware's client-visible signal and the host's
 tolerance of an occupied panel port. They do not run a live Codex conversation
