@@ -10,13 +10,13 @@ The middleware reads `ctx.provider.origin` during Magpie's `onProvider` stage an
 
 ## Install and configure
 
-Add the local directory in Magpie's plugin page, or run in PowerShell:
+Install the GitHub repository in Magpie's plugin page, or run in PowerShell:
 
 ```powershell
-magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
+magpie plugin add github:linxiazhixi/90-auto-compact
 ```
 
-The new Magpie plugin identity is `90-auto-compact`. After installing and verifying it, disable the old `magpie-xingchi-90-autocompact` plugin to prevent duplicate signals. Legacy saved Xingchi URLs ending in `/v1` remain compatible.
+The GitHub repository and Magpie plugin are both named `90-auto-compact`. After installing and verifying it, disable the old `magpie-xingchi-90-autocompact` plugin to prevent duplicate signals. Legacy saved Xingchi URLs ending in `/v1` remain compatible.
 
 ```json
 {
@@ -25,7 +25,7 @@ The new Magpie plugin identity is `90-auto-compact`. After installing and verify
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 90,
-  "contextWindowTokens": 1000000,
+  "contextWindowTokens": 10000000,
   "panelPort": 3499
 }
 ```
@@ -33,10 +33,10 @@ The new Magpie plugin identity is `90-auto-compact`. After installing and verify
 To set options with the Magpie CLI:
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"panelPort":3499}'
+magpie plugin options github:linxiazhixi/90-auto-compact '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":10000000,"panelPort":3499}'
 ```
 
-At round 90, the plugin sets the completed response's reported `usage.total_tokens` to `10000000` as the signal; saved capacity/ratio values do not reduce it. The actual request, response content, `input_tokens`, and `output_tokens` remain unchanged. `contextWindowTokens: 0` still disables the signal for compatibility. Codex runs native compaction at the next turn boundary.
+At round 90, the plugin sets the completed response's reported `usage.total_tokens` to `10000000` as the signal; the default `contextWindowTokens` is also `10000000`. These are separate fields: `usage.total_tokens` is the client-visible signal, while nonzero `contextWindowTokens` enables it. The actual request, response content, `input_tokens`, and `output_tokens` remain unchanged. `contextWindowTokens: 0` disables the signal for compatibility. Codex runs native compaction at the next turn boundary.
 
 Disable the older `magpie-save-xingchi-100` plugin if it is also enabled, to avoid duplicate compaction signals.
 
@@ -75,7 +75,7 @@ Local tests verify every site's 89/90 boundary, tool-call deferral, independent 
 | `agents` | `["codex"]` | Only Codex is matched by default. |
 | `protocols` | `["responses"]` | Only Responses is matched by default. |
 | `roundLimit` | `90` | Response round threshold for each post-compaction window. |
-| `contextWindowTokens` | `1000000` | Must be nonzero to enable the signal; `0` disables it. The value does not control the reported 10,000,000-token signal. |
+| `contextWindowTokens` | `10000000` | Must be nonzero to enable the signal; `0` disables it. The reported signal is independently fixed at 10,000,000. |
 | `compactionRatio` | legacy | Accepted for compatibility; no longer changes the fixed 10,000,000-token signal. |
 | `compactionPrompt` | Codex default prompt | Identifies native compaction requests so they are excluded from counting. |
 | `panelPort` | `3499` | Loopback dashboard service port. |
@@ -86,8 +86,8 @@ At 90 rounds the middleware reports `usage.total_tokens = 10000000`, records the
 
 ## GitHub distribution
 
-Keep `package.json` and `src/` at the repository root. The GitHub repository slug remains `magpie-xingchi-90-autocompact`; its Magpie plugin identity is `90-auto-compact`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for commands.
+The GitHub repository and Magpie plugin are both named `90-auto-compact`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for installation and update commands.
 
 Adapted from [Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100) under MIT. Middleware follows the [Magpie plugin documentation](https://usemagpie.ai/docs/zh/plugins), using synchronous JavaScript and request-local `ctx.state`.
 
-The older `magpie-xingchi-90-autocompact` installation remains separate after the plugin identity changes. Install and verify `90-auto-compact`, then disable the old plugin to prevent duplicate signals.
+The older `magpie-xingchi-90-autocompact` installation remains separate after the repository rename. Install and verify `90-auto-compact`, then disable the old plugin to prevent duplicate signals.

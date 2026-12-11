@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+
+- Rename the GitHub repository to `90-auto-compact` and align public installation instructions.
+- Replace personal local paths in current documentation with the GitHub install source.
+- Set the visible context-window configuration default and examples to 10,000,000.
+- Keep older release notes as historical records of their former defaults.
+
 ## 0.3.1
 
 - Raise the client-visible compaction signal to 10,000,000 tokens for all four sites at the 90-round boundary.

@@ -41,7 +41,7 @@ function completed() {
 
 test("defaults enable all four API sites at 90 rounds and allow explicit overrides", () => {
   assert.equal(optionsOf().enabled, true);
-  assert.equal(optionsOf().contextWindowTokens, 1000000);
+  assert.equal(optionsOf().contextWindowTokens, 10000000);
   assert.equal(compactionSignalTokens(), 10000000);
   assert.equal(optionsOf({ enabled: false }).enabled, false);
   assert.equal(optionsOf({ contextWindowTokens: 0 }).contextWindowTokens, 0);

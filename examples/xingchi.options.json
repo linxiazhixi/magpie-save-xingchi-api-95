@@ -4,6 +4,6 @@
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 90,
-  "contextWindowTokens": 1000000,
+  "contextWindowTokens": 10000000,
   "panelPort": 3499
 }

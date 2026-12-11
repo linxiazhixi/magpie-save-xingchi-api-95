@@ -5,18 +5,18 @@ export const API_SITES = Object.freeze([
   Object.freeze({ id: "chatflowsai", label: "ChatflowsAI", url: "https://ai.chatflowsai.com" }),
 ]);
 
+export const COMPACTION_SIGNAL_TOKENS = 10_000_000;
+
 export const DEFAULTS = Object.freeze({
   enabled: true,
   apiUrls: Object.freeze(API_SITES.map((site) => site.url)),
   agents: ["codex"],
   protocols: ["responses"],
   roundLimit: 90,
-  contextWindowTokens: 1000000,
+  contextWindowTokens: COMPACTION_SIGNAL_TOKENS,
   compactionRatio: 0.95,
   compactionPrompt: "You are performing a CONTEXT CHECKPOINT COMPACTION."
 });
-
-export const COMPACTION_SIGNAL_TOKENS = 10_000_000;
 
 function strings(value, fallback) {
   if (!Array.isArray(value)) return fallback;

@@ -10,13 +10,13 @@
 
 ## 安装和配置
 
-在 Magpie 插件页面添加本地项目目录，或在 PowerShell 中运行：
+在 Magpie 插件页面添加 GitHub 仓库，或在 PowerShell 中运行：
 
 ```powershell
-magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
+magpie plugin add github:linxiazhixi/90-auto-compact
 ```
 
-新版插件身份为 `90-auto-compact`。安装并确认新版工作后，请停用旧的 `magpie-xingchi-90-autocompact`，避免旧插件也发送压缩信号。旧版保存的 `/v1` 星驰地址仍能兼容，新版默认包含四个站点。
+GitHub 仓库名和 Magpie 插件名现均为 `90-auto-compact`。安装并确认新版工作后，请停用旧的 `magpie-xingchi-90-autocompact`，避免旧插件也发送压缩信号。旧版保存的 `/v1` 星驰地址仍能兼容，新版默认包含四个站点。
 
 ```json
 {
@@ -25,7 +25,7 @@ magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xin
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 90,
-  "contextWindowTokens": 1000000,
+  "contextWindowTokens": 10000000,
   "panelPort": 3499
 }
 ```
@@ -33,10 +33,10 @@ magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xin
 可选的 Magpie CLI 覆盖命令如下：
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"panelPort":3499}'
+magpie plugin options github:linxiazhixi/90-auto-compact '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":10000000,"panelPort":3499}'
 ```
 
-第 90 轮时，插件将完成回复的 `usage.total_tokens` 报告为 `10000000`。旧版保存的 `contextWindowTokens` / `compactionRatio` 不会降低这个值；请求正文、回复内容以及真实的 `input_tokens`、`output_tokens` 不变。为兼容旧配置，`contextWindowTokens: 0` 仍会关闭信号；其他正数只表示启用，不决定信号值。Codex 会在下一个 turn 边界执行原生压缩。
+第 90 轮时，插件将完成回复的 `usage.total_tokens` 报告为 `10000000`；默认选项 `contextWindowTokens` 也设为 `10000000`。它们是两个独立字段：前者是客户端可见的用量信号，后者是启用信号的非零设置。请求正文、回复内容以及真实的 `input_tokens`、`output_tokens` 不变。为兼容旧配置，`contextWindowTokens: 0` 仍会关闭信号。Codex 会在下一个 turn 边界执行原生压缩。
 
 如果旧的 `magpie-save-xingchi-100` 也已启用，请先关闭它，避免两套插件重复触发压缩。
 
@@ -75,7 +75,7 @@ npm run pack:check
 | `agents` | `["codex"]` | 默认只匹配 Codex |
 | `protocols` | `["responses"]` | 默认只匹配 Responses |
 | `roundLimit` | `90` | 每个压缩后上下文窗口的响应轮次阈值 |
-| `contextWindowTokens` | `1000000` | 兼容旧配置；设为 `0` 会关闭信号，正数不改变 10000000 的信号值 |
+| `contextWindowTokens` | `10000000` | 设为 `0` 会关闭信号；信号值独立固定为 10000000 |
 | `compactionRatio` | 旧配置 | 仅为兼容保留，不再改变 10000000 的固定信号值 |
 | `compactionPrompt` | Codex 默认压缩提示 | 识别并排除已发出的原生压缩请求 |
 | `panelPort` | `3499` | 本机面板服务端口，端口冲突时可调整 |
@@ -86,8 +86,8 @@ npm run pack:check
 
 ## GitHub 发布与安装
 
-仓库根目录应包含 `package.json` 和 `src/`。本仓库 slug 仍为 `magpie-xingchi-90-autocompact`，新版在 Magpie 中的插件身份为 `90-auto-compact`。完整的安装和更新命令见 [GitHub 发布指南](docs/PUBLISHING.zh-CN.md)。
+GitHub 仓库名与 Magpie 插件名均为 `90-auto-compact`。安装和更新命令见 [GitHub 发布指南](docs/PUBLISHING.zh-CN.md)。
 
 代码改编自 [Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100)，保留 MIT 许可证。中间件结构依据 [Magpie 官方插件文档](https://usemagpie.ai/docs/zh/plugins)，使用 `onProvider`、`onEvent` 和 `onResponse`。宿主中间件使用同步纯 JavaScript，每个请求有自己的 `ctx.state`。
 
-旧的 `magpie-xingchi-90-autocompact` 不会自动变成新身份。安装并验证 `90-auto-compact` 后，停用旧插件以避免对同一响应发送重复信号。
+旧的 `magpie-xingchi-90-autocompact` 不会自动合并到改名后的仓库。安装并验证 `90-auto-compact` 后，停用旧插件以避免对同一响应发送重复信号。

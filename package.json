@@ -1,7 +1,12 @@
 {
   "name": "90-auto-compact",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Signal native Codex auto-compaction every 90 response rounds across four API providers.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/linxiazhixi/90-auto-compact.git"
+  },
+  "homepage": "https://github.com/linxiazhixi/90-auto-compact#readme",
   "type": "module",
   "main": "./src/plugin-host.js",
   "files": [
@@ -81,7 +86,7 @@
         "responses"
       ],
       "roundLimit": 90,
-      "contextWindowTokens": 1000000,
+      "contextWindowTokens": 10000000,
       "panelPort": 3499,
       "compactionPrompt": "You are performing a CONTEXT CHECKPOINT COMPACTION."
     }
