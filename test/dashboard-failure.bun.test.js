@@ -94,7 +94,7 @@ test("dashboard actions clean deleted rows and re-add a manually removed row at 
     response = await call("api/sessions", "POST");
     expect(response.status).toBe(405);
 
-    response = await call("api/sessions/active-session", "DELETE");
+    response = await call("api/sessions/xingchi/active-session", "DELETE");
     expect(await response.json()).toEqual({ removed: 1 });
     response = await call("api/sessions");
     expect((await response.json()).sessions).toEqual([]);

@@ -1,12 +1,12 @@
-# Magpie magpie-xingchi-90-autocompact
+# Magpie 90-auto-compact
 
-Signal native Codex compaction every 90 assistant/tool response rounds in each context window when Magpie's selected upstream API matches `https://api.xingchiapi.com/v1`. Compaction requests are excluded from the count. After compaction, the new context window starts a fresh cycle, so the next 90 rounds trigger another signal.
+Signal native Codex compaction every 90 assistant/tool response rounds in each context window for Xingchi, OmniAI, APIKey Casa, or ChatflowsAI. Xingchi's origin is `https://api.xingchiapi.com` with no `/v1` suffix. Compaction requests are excluded from the count. After compaction, the new context window starts a fresh cycle.
 
-The plugin matches the upstream API origin. The default is enabled, with a 90-round limit, a 1,000,000-token capacity preset and a 950,001-token compaction signal. The signal must exceed Codex's effective `model_auto_compact_token_limit`; the active Codex config during this update sets it to 700,000. Codex performs native compaction at its next turn boundary, subject to its own settings and provider behavior.
+The plugin matches these API origins: `https://api.xingchiapi.com`, `https://sub.omniai.cc`, `https://apikey.casa`, and `https://ai.chatflowsai.com`. The default is enabled, with a 90-round limit, a 1,000,000-token capacity preset and a 950,001-token compaction signal. Codex performs native compaction at its next turn boundary, subject to its own settings and provider behavior.
 
 ## API matching
 
-The middleware reads `ctx.provider.origin` during Magpie's `onProvider` stage and compares scheme, hostname, and port. The configured `/v1` path is omitted because this hook exposes an origin without the API path. Other API paths on the same host also match; a different host or port does not. Requests are skipped when a provider plugin does not expose an `origin`.
+The middleware reads `ctx.provider.origin` during Magpie's `onProvider` stage and compares scheme, hostname, and port. Same-session counts are stored separately for each matching API site. Requests are skipped when a provider plugin does not expose an `origin`.
 
 ## Install and configure
 
@@ -16,12 +16,12 @@ Add the local directory in Magpie's plugin page, or run in PowerShell:
 magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95"
 ```
 
-Installation uses the defaults when no saved options override them. To apply these values to an existing installation, update the plugin and save these options in **Plugins → Installed → magpie-xingchi-90-autocompact → Options**:
+The new Magpie plugin identity is `90-auto-compact`. After installing and verifying it, disable the old `magpie-xingchi-90-autocompact` plugin to prevent duplicate signals. Legacy saved Xingchi URLs ending in `/v1` remain compatible.
 
 ```json
 {
   "enabled": true,
-  "apiUrl": "https://api.xingchiapi.com/v1",
+  "apiUrls": ["https://api.xingchiapi.com", "https://sub.omniai.cc", "https://apikey.casa", "https://ai.chatflowsai.com"],
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 90,
@@ -33,7 +33,7 @@ Installation uses the defaults when no saved options override them. To apply the
 To set options with the Magpie CLI:
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
 ```
 
 Ensure `floor(contextWindowTokens × compactionRatio) + 1` is above Codex's effective auto-compaction threshold. The example `1000000` and `0.95` produce `950001`, above the active Codex threshold of `700000`. The plugin changes the completion's reported `usage.total_tokens` to send the signal; it does not rewrite the upstream request or generated response. Codex runs native compaction at the next turn boundary.
@@ -46,11 +46,11 @@ The plugin counts assistant messages and tool calls in the current request's `in
 
 ## Session progress panel
 
-Version 0.2.0 adds a sidebar page and a **Settings → Plugins** panel. Each row shows a local Codex session's title, ID, latest completed Xingchi history count, limit, signal state and response time. The view refreshes every two seconds and supports search.
+The API session panel shows each local Codex session's site, title, ID, latest completed history count, limit, signal state and response time. Four site filters show the corresponding session counts; if one conversation uses multiple sites, each site has a separate row. The view refreshes every two seconds and supports search.
 
 Only successful matched local requests observed after installation are recorded. The panel associates them with the read-only Codex catalog (`$CODEX_HOME/state_*.sqlite`), rollout files under `sessions` and `archived_sessions`, and Magpie's session trash manifests. Catalog deletion or moving a session to Magpie's trash removes its row at the next synchronization. Archiving preserves it. Read errors retain existing rows with a warning. Unknown session identities remain pending until a local session can be matched. Remote/WSL session stores require an instance in the corresponding environment.
 
-The **Clean deleted sessions** button beside Refresh removes deleted and unmatched local panel records, including stale pending records. Active and archived sessions remain. Scan or save failures preserve records. Each row's **Delete** button removes only panel metadata, leaving the Codex conversation and compaction calculation intact. A later successful Xingchi response restores the row using the full history count from that request; after compaction it reflects the shortened history.
+The **Clean deleted sessions** button beside Refresh removes deleted and unmatched local panel records, including stale pending records. Active and archived sessions remain. Scan or save failures preserve records. Each row's **Delete** button removes only that site's panel metadata, leaving the Codex conversation and compaction calculation intact. A later successful response to that site restores the row using the full history count from that request.
 
 After early compaction, the next completed Xingchi response updates the displayed history count. “Signal sent” reports the plugin's signal, not confirmed client compaction.
 
@@ -64,14 +64,14 @@ npm run test:panel
 npm run pack:check
 ```
 
-Local tests verify the 89/90 boundary, tool-call deferral, streaming/JSON signals and history reset behavior. The isolated Magpie test also confirms the middleware still loads when its optional panel port is occupied. See [verification](docs/VERIFICATION.md).
+Local tests verify every site's 89/90 boundary, tool-call deferral, independent site/session progress, filtering and history reset behavior. The isolated Magpie test also confirms the middleware still loads when its optional panel port is occupied. See [verification](docs/VERIFICATION.md).
 
 ## Options
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `enabled` | `true` | Enabled on installation; set to `false` to disable. |
-| `apiUrl` | `https://api.xingchiapi.com/v1` | Upstream API origin to match; path is ignored. |
+| `apiUrls` | Four listed API origins | Upstream API origins to match; paths are ignored. |
 | `agents` | `["codex"]` | Only Codex is matched by default. |
 | `protocols` | `["responses"]` | Only Responses is matched by default. |
 | `roundLimit` | `90` | Response round threshold for each post-compaction window. |
@@ -86,8 +86,8 @@ At 90 rounds the middleware raises client-visible `usage.total_tokens` to 950001
 
 ## GitHub distribution
 
-Keep `package.json` and `src/` at the repository root, then install the published repository with `magpie plugin add github:OWNER/magpie-xingchi-90-autocompact`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for commands.
+Keep `package.json` and `src/` at the repository root. The GitHub repository slug remains `magpie-xingchi-90-autocompact`; its Magpie plugin identity is `90-auto-compact`. See the [publishing guide](docs/PUBLISHING.zh-CN.md) for commands.
 
 Adapted from [Moonofweisheng/magpie-save-xingchi-100](https://github.com/Moonofweisheng/magpie-save-xingchi-100) under MIT. Middleware follows the [Magpie plugin documentation](https://usemagpie.ai/docs/zh/plugins), using synchronous JavaScript and request-local `ctx.state`.
 
-When upgrading from 0.1.0, previously saved explicit options still apply. Clear old overrides with `magpie plugin options github:linxiazhixi/magpie-xingchi-90-autocompact off` to use the new defaults, or save the updated options above.
+The older `magpie-xingchi-90-autocompact` installation remains separate after the plugin identity changes. Install and verify `90-auto-compact`, then disable the old plugin to prevent duplicate signals.

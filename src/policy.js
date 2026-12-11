@@ -1,6 +1,13 @@
+export const API_SITES = Object.freeze([
+  Object.freeze({ id: "xingchi", label: "星驰", url: "https://api.xingchiapi.com" }),
+  Object.freeze({ id: "omniai", label: "OmniAI", url: "https://sub.omniai.cc" }),
+  Object.freeze({ id: "apikey-casa", label: "APIKey Casa", url: "https://apikey.casa" }),
+  Object.freeze({ id: "chatflowsai", label: "ChatflowsAI", url: "https://ai.chatflowsai.com" }),
+]);
+
 export const DEFAULTS = Object.freeze({
   enabled: true,
-  apiUrl: "https://api.xingchiapi.com/v1",
+  apiUrls: Object.freeze(API_SITES.map((site) => site.url)),
   agents: ["codex"],
   protocols: ["responses"],
   roundLimit: 90,
@@ -19,6 +26,7 @@ export function optionsOf(options = {}) {
   const roundLimit = Number.isSafeInteger(options.roundLimit) && options.roundLimit > 0 && options.roundLimit <= 100000
     ? options.roundLimit
     : DEFAULTS.roundLimit;
+  const apiUrls = strings(options.apiUrls, DEFAULTS.apiUrls);
   const contextWindowTokens = Number.isSafeInteger(options.contextWindowTokens) && options.contextWindowTokens > 0
     ? options.contextWindowTokens
     : options.contextWindowTokens === undefined ? DEFAULTS.contextWindowTokens : 0;
@@ -27,7 +35,7 @@ export function optionsOf(options = {}) {
     : DEFAULTS.compactionRatio;
   return {
     enabled: options.enabled === undefined ? DEFAULTS.enabled : options.enabled === true,
-    apiUrl: typeof options.apiUrl === "string" ? options.apiUrl.trim() : DEFAULTS.apiUrl,
+    apiUrls,
     agents: strings(options.agents, DEFAULTS.agents),
     protocols: strings(options.protocols, DEFAULTS.protocols),
     roundLimit,
@@ -52,12 +60,19 @@ export function apiOrigin(url) {
   return `${scheme}://${host}${suffix}`;
 }
 
+export function apiSite(url, apiUrls = DEFAULTS.apiUrls) {
+  const origin = apiOrigin(url);
+  if (!origin) return null;
+  const index = apiUrls.findIndex((candidate) => apiOrigin(candidate) === origin);
+  return index < 0 ? null : API_SITES[index] || null;
+}
+
 export function matchesApi(body, ctx, rawOptions) {
   const options = optionsOf(rawOptions);
   if (!options.enabled || !options.contextWindowTokens) return false;
   if (!options.agents.includes(ctx.agent) || !options.protocols.includes(ctx.protocol)) return false;
   if (!body || typeof body !== "object") return false;
-  return Boolean(apiOrigin(options.apiUrl)) && apiOrigin(ctx.provider?.origin) === apiOrigin(options.apiUrl);
+  return Boolean(apiSite(ctx.provider?.origin, options.apiUrls));
 }
 
 function textParts(content) {

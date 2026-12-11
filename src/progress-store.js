@@ -2,8 +2,14 @@ import { readdir, readFile, stat, mkdir, writeFile, rename } from "node:fs/promi
 import { join, dirname } from "node:path";
 import { homedir } from "node:os";
 import { Database } from "bun:sqlite";
+import { API_SITES } from "./policy.js";
 
 export const PROGRESS_FIELD = "x_magpie_xingchi_progress";
+const SITE_IDS = new Set(API_SITES.map((site) => site.id));
+
+function progressKey(row) {
+  return `${row.siteId}\0${row.id}`;
+}
 
 function sessionId(value) {
   if (typeof value !== "string") return "";
@@ -16,11 +22,13 @@ export function progressFromReply(reply, ctx) {
   const progress = reply?.usage?.[PROGRESS_FIELD];
   if (!progress || progress.version !== 1 || !Number.isSafeInteger(progress.rounds) ||
       progress.rounds < 1 || !Number.isSafeInteger(progress.limit) || progress.limit < 1) return null;
+  if (progress.siteId !== undefined && !SITE_IDS.has(progress.siteId)) return null;
+  const siteId = progress.siteId || "xingchi";
   const metadata = ctx.request?.client_metadata || {};
   const id = sessionId(ctx.session) || sessionId(metadata.thread_id) || sessionId(ctx.request?.prompt_cache_key);
   if (!id) return null;
   return {
-    id, rounds: progress.rounds, limit: progress.limit,
+    id, siteId, rounds: progress.rounds, limit: progress.limit,
     signalSent: progress.signalSent === true,
     updatedAt: Date.now(),
   };
@@ -114,7 +122,10 @@ export function createProgressStore({
       try {
         const state = JSON.parse(await readFile(path, "utf8"));
         if (state.version !== 1 || !Array.isArray(state.sessions)) throw new Error("Unsupported progress file");
-        rows = new Map(state.sessions.filter((row) => sessionId(row.id)).map((row) => [row.id, row]));
+        rows = new Map(state.sessions.filter((row) => sessionId(row.id)).map((row) => {
+          const normalized = { ...row, siteId: SITE_IDS.has(row.siteId) ? row.siteId : "xingchi" };
+          return [progressKey(normalized), normalized];
+        }));
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
@@ -139,12 +150,13 @@ export function createProgressStore({
   async function synchronize() {
     const deleted = await trashedSessions(dataDirectory);
     const native = await catalog(codexHome);
-    const wanted = [...rows.keys()].filter((id) =>
-      !native?.has(id) && !deleted.has(id) && !(native !== null && rows.get(id).catalogSeen));
+    const wanted = [...new Set([...rows.values()].map((row) => row.id))].filter((id) =>
+      !native?.has(id) && !deleted.has(id) && ![...rows.values()].some((row) => row.id === id && native !== null && row.catalogSeen));
     const rollouts = wanted.length ? await rolloutIndex(codexHome, wanted) : new Map();
     const next = new Map(rows);
     let changed = false;
-    for (const [id, row] of rows) {
+    for (const [key, row] of rows) {
+      const id = row.id;
       const entry = native?.get(id);
       // A successful catalog snapshot missing a previously cataloged thread
       // represents deletion even if an orphan rollout remains on disk.
@@ -152,7 +164,7 @@ export function createProgressStore({
       const pathNow = entry?.path || rollouts.get(id);
       const fileDeleted = !entry && row.path && !pathNow && !await existing(row.path);
       if (deleted.has(id) || catalogDeleted || fileDeleted) {
-        next.delete(id);
+        next.delete(key);
         changed = true;
         continue;
       }
@@ -160,7 +172,7 @@ export function createProgressStore({
         const title = entry?.title || row.title || id;
         const catalogSeen = Boolean(row.catalogSeen || entry);
         if (row.path !== pathNow || row.title !== title || row.catalogSeen !== catalogSeen || !row.bound) {
-          next.set(id, { ...row, path: pathNow || row.path, title, catalogSeen, bound: true });
+          next.set(key, { ...row, path: pathNow || row.path, title, catalogSeen, bound: true });
           changed = true;
         }
       }
@@ -174,7 +186,7 @@ export function createProgressStore({
     if (!(await stat(codexHome)).isDirectory()) throw new Error("Codex home unavailable");
     const deleted = await trashedSessions(dataDirectory);
     const native = await catalog(codexHome);
-    const rollouts = await rolloutIndex(codexHome, [...rows.keys()]);
+    const rollouts = await rolloutIndex(codexHome, [...new Set([...rows.values()].map((row) => row.id))]);
     return { deleted, native, rollouts };
   }
 
@@ -182,15 +194,17 @@ export function createProgressStore({
     path,
     record(progress) {
       return serial(async () => {
-        const old = rows.get(progress.id);
+        const normalized = { ...progress, siteId: SITE_IDS.has(progress.siteId) ? progress.siteId : "xingchi" };
+        const key = progressKey(normalized);
+        const old = rows.get(key);
         // Completion notifications can finish out of order. Their captured
         // observation time is set in onRequest, before any response arrives.
         if (old && old.observedAt > progress.observedAt) return;
         const next = new Map(rows);
-        next.set(progress.id, { ...old, ...progress });
+        next.set(key, { ...old, ...normalized });
         if (next.size > 512) {
           const oldest = [...next.values()].sort((a, b) => a.updatedAt - b.updatedAt);
-          for (const row of oldest.slice(0, next.size - 512)) next.delete(row.id);
+          for (const row of oldest.slice(0, next.size - 512)) next.delete(progressKey(row));
         }
         await commit(next);
         lastRefresh = 0;
@@ -210,18 +224,18 @@ export function createProgressStore({
         }
         const sessions = [...rows.values()].filter((row) => row.bound)
           .sort((a, b) => b.updatedAt - a.updatedAt)
-          .map(({ id, title, rounds, limit, signalSent, updatedAt }) => ({
-            id, title, rounds, limit, signalSent, updatedAt,
+          .map(({ id, siteId, title, rounds, limit, signalSent, updatedAt }) => ({
+            id, siteId, title, rounds, limit, signalSent, updatedAt,
           }));
         return { sessions, warning, pending: rows.size - sessions.length, refreshedAt: Date.now() };
       });
     },
-    remove(id) {
+    remove(id, siteId = "xingchi") {
       const validId = sessionId(id);
-      if (!validId) return Promise.reject(new Error("Invalid session ID"));
+      if (!validId || !SITE_IDS.has(siteId)) return Promise.reject(new Error("Invalid session ID or site"));
       return serial(async () => {
         const next = new Map(rows);
-        const removed = next.delete(validId);
+        const removed = next.delete(progressKey({ id: validId, siteId }));
         if (removed) await commit(next);
         lastRefresh = 0;
         return { removed: removed ? 1 : 0 };
@@ -232,12 +246,13 @@ export function createProgressStore({
         const { deleted, native, rollouts } = await inspectExistingSessions();
         const next = new Map(rows);
         let removed = 0;
-        for (const [id, row] of rows) {
+        for (const [key, row] of rows) {
+          const id = row.id;
           const existsInCatalog = native?.has(id) === true;
           const catalogDeleted = native !== null && row.catalogSeen && !existsInCatalog;
           const existsInRollouts = existsInCatalog || rollouts.has(id) || Boolean(row.path && await existing(row.path));
           if (deleted.has(id) || catalogDeleted || (!existsInCatalog && !existsInRollouts)) {
-            next.delete(id);
+            next.delete(key);
             removed++;
           }
         }

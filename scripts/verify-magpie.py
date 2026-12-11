@@ -76,6 +76,8 @@ def main():
                 }],
                 "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12},
             }
+            if body.get("client_metadata", {}).get("fixture_tool"):
+                reply["output"] = [{"type": "function_call", "call_id": "fixture-lookup", "name": "lookup", "arguments": "{}"}]
             self.send_response(200)
             if body.get("stream"):
                 self.send_header("Content-Type", "text/event-stream")
@@ -89,9 +91,11 @@ def main():
                 self.end_headers()
                 self.wfile.write(json.dumps(reply).encode())
 
-    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
-    threading.Thread(target=upstream.serve_forever, daemon=True).start()
-    origin = f"http://127.0.0.1:{upstream.server_port}"
+    upstreams = [ThreadingHTTPServer(("127.0.0.1", 0), Upstream) for _ in range(4)]
+    for upstream in upstreams:
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    origins = [f"http://127.0.0.1:{upstream.server_port}" for upstream in upstreams]
+    origin = origins[0]
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         gateway_port = probe.getsockname()[1]
@@ -136,7 +140,7 @@ def main():
         options = {
             # Override only the network origin. Enablement, capacity and limit
             # must come from the package/runtime defaults under test.
-            "apiUrl": origin + "/v1",
+            "apiUrls": origins,
             "panelPort": panel_port,
         }
         cli("plugin", "options", installed, json.dumps(options))
@@ -154,8 +158,9 @@ def main():
         (config / "providers.json").write_text(json.dumps({
             "noAutoGroups": True,
             "providers": [
-                {"id": "primary", "name": "Mock matched", "key": "test-only",
-                 "responses": origin + "/v1", "baseAPI": "responses", "models": ["test-model"]},
+                *[{"id": provider, "name": f"Mock {provider}", "key": "test-only",
+                   "responses": mock_origin + "/v1", "baseAPI": "responses", "models": ["test-model"]}
+                  for provider, mock_origin in zip(["primary", "omniai", "apikey-casa", "chatflowsai"], origins)],
                 # localhost and 127.0.0.1 share a server but have different origins.
                 {"id": "other", "name": "Mock unrelated", "key": "test-only",
                  "responses": origin.replace("127.0.0.1", "localhost") + "/v1",
@@ -181,7 +186,7 @@ def main():
             raise RuntimeError("Isolated gateway did not start")
 
         def send(name, rounds, session, stream=False, model="primary/test-model",
-                 compact=False, expected=12):
+                 compact=False, expected=12, tool=False):
             history = []
             for i in range(rounds - 1):
                 history.extend([
@@ -197,6 +202,8 @@ def main():
                 "prompt_cache_key": session,
                 "client_metadata": {"x-codex-window-id": "same-window", "thread_id": session},
             }
+            if tool:
+                body["client_metadata"]["fixture_tool"] = True
             request = urllib.request.Request(
                 gateway_url + "/v1/responses",
                 data=json.dumps(body).encode(),
@@ -222,6 +229,7 @@ def main():
             assert captured[-1]["input"] == history, (name, "history was modified")
             assert captured[-1].get("client_metadata", {}).get("x-codex-window-id") == "same-window"
             checks.append({"name": name, "rounds": rounds, "totalTokens": expected})
+            return reply
 
         send("Session A at 50", 50, "A")
         send("Session B at 45", 45, "B")
@@ -279,6 +287,36 @@ def main():
         snapshot = wait_panel(lambda s: all(r["id"] != "B" for r in s["sessions"]))
         assert [s["id"] for s in snapshot["sessions"]] == ["A"], snapshot
         checks.append({"name": "Deleted Codex catalog row disappears despite orphan rollout"})
+
+        for site_id in ["omniai", "apikey-casa", "chatflowsai"]:
+            for rounds, expected in [(89, 12), (90, 950001)]:
+                reply = send(f"{site_id} at {rounds}", rounds, "A", model=f"{site_id}/test-model", expected=expected)
+                assert reply["usage"]["x_magpie_xingchi_progress"]["siteId"] == site_id, reply
+            send(f"{site_id} tool at 90 defers signal", 90, "A", model=f"{site_id}/test-model", tool=True)
+            send(f"{site_id} final at 91 signals", 91, "A", model=f"{site_id}/test-model", expected=950001)
+        snapshot = wait_panel(lambda s: len(s["sessions"]) == 4)
+        assert {s["siteId"]: s["rounds"] for s in snapshot["sessions"]} == {
+            "xingchi": 1, "omniai": 91, "apikey-casa": 91, "chatflowsai": 91,
+        }, snapshot
+        checks.append({"name": "Four independent site rows for the same conversation"})
+
+        def mutate_panel(path, method):
+            request = urllib.request.Request(panel_url + path, method=method,
+                headers={"Authorization": f"Bearer {token}"})
+            with http.open(request, timeout=5) as response:
+                return json.loads(response.read())
+
+        assert mutate_panel("api/sessions/omniai/A", "DELETE") == {"removed": 1}
+        wait_panel(lambda s: len(s["sessions"]) == 3)
+        send("Removed OmniAI row returns at current history", 45, "A", model="omniai/test-model")
+        snapshot = wait_panel(lambda s: len(s["sessions"]) == 4)
+        assert next(s["rounds"] for s in snapshot["sessions"] if s["siteId"] == "omniai") == 45
+        send("Unknown local session stays pending", 5, "unknown-fixture")
+        wait_panel(lambda s: s["pending"] == 1)
+        assert mutate_panel("api/sessions/cleanup", "POST") == {"removed": 1}
+        snapshot = wait_panel(lambda s: s["pending"] == 0)
+        assert len(snapshot["sessions"]) == 4, snapshot
+        checks.append({"name": "Cleanup removes pending orphan and keeps four active site rows"})
         trash = config / "trash" / "sessions" / "codex" / "fixture-deleted-A"
         trash.mkdir(parents=True)
         (trash / "session.json").write_text(
@@ -302,8 +340,9 @@ def main():
             except subprocess.TimeoutExpired:
                 gateway.kill()
                 gateway.wait(timeout=5)
-        upstream.shutdown()
-        upstream.server_close()
+        for upstream in upstreams:
+            upstream.shutdown()
+            upstream.server_close()
         log.close()
         evidence = project / "evidence"
         evidence.mkdir(exist_ok=True)

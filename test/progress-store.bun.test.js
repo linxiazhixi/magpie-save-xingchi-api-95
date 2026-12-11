@@ -9,10 +9,37 @@ test("collect only successful local matched response metadata with an explicit i
   const reply = { usage: { x_magpie_xingchi_progress: { version: 1, rounds: 42, limit: 90, signalSent: false } } };
   const ctx = { success: true, origin: "local", session: "session-a" };
   expect(progressFromReply(reply, ctx).rounds).toBe(42);
+  expect(progressFromReply(reply, ctx).siteId).toBe("xingchi");
+  expect(progressFromReply({ usage: { x_magpie_xingchi_progress: { ...reply.usage.x_magpie_xingchi_progress, siteId: "omniai" } } }, ctx).siteId).toBe("omniai");
   expect(progressFromReply(reply, { ...ctx, origin: "remote" })).toBeNull();
   expect(progressFromReply(reply, { ...ctx, session: "" })).toBeNull();
   expect(progressFromReply({}, ctx)).toBeNull();
   expect(progressFromReply(reply, { ...ctx, success: false })).toBeNull();
+});
+
+test("the same Codex conversation has independent progress per API site", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xingchi-panel-sites-"));
+  try {
+    const codexHome = join(root, "codex");
+    const rollout = join(codexHome, "sessions", "rollout-shared-session.jsonl");
+    await mkdir(join(codexHome, "sessions"), { recursive: true });
+    await writeFile(rollout, "");
+    const db = new Database(join(codexHome, "state_5.sqlite"));
+    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, rollout_path TEXT)");
+    db.query("INSERT INTO threads VALUES ('shared-session', 'Shared', ?)").run(rollout);
+    db.close();
+    const store = createProgressStore({ dataDirectory: join(root, "magpie"), codexHome });
+    await store.record({ id: "shared-session", siteId: "xingchi", rounds: 89, limit: 90, updatedAt: 1, observedAt: 1 });
+    await store.record({ id: "shared-session", siteId: "omniai", rounds: 50, limit: 90, updatedAt: 2, observedAt: 2 });
+    expect((await store.snapshot(true)).sessions.map(row => [row.siteId, row.rounds]).sort())
+      .toEqual([["omniai", 50], ["xingchi", 89]]);
+    expect(await store.remove("shared-session", "omniai")).toEqual({ removed: 1 });
+    const restored = createProgressStore({ dataDirectory: join(root, "magpie"), codexHome });
+    expect((await restored.snapshot(true)).sessions.map(row => [row.siteId, row.rounds]))
+      .toEqual([["xingchi", 89]]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("distinct sessions, early compaction, deletion and archive stay consistent", async () => {

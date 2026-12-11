@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "apiUrl": "https://api.xingchiapi.com/v1",
+  "apiUrls": ["https://api.xingchiapi.com", "https://sub.omniai.cc", "https://apikey.casa", "https://ai.chatflowsai.com"],
   "agents": ["codex"],
   "protocols": ["responses"],
   "roundLimit": 90,

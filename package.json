@@ -1,7 +1,7 @@
 {
-  "name": "magpie-xingchi-90-autocompact",
-  "version": "0.2.5",
-  "description": "Signal native Codex auto-compaction every 90 Xingchi response rounds.",
+  "name": "90-auto-compact",
+  "version": "0.3.0",
+  "description": "Signal native Codex auto-compaction every 90 response rounds across four API providers.",
   "type": "module",
   "main": "./src/plugin-host.js",
   "files": [
@@ -20,6 +20,9 @@
     "magpie",
     "magpie-plugin",
     "xingchi",
+    "omniai",
+    "apikey-casa",
+    "chatflowsai",
     "codex",
     "compaction",
     "api-origin"
@@ -35,17 +38,17 @@
     "pack:check": "npm pack --dry-run --ignore-scripts"
   },
   "magpie": {
-    "name": "magpie-xingchi-90-autocompact",
+    "name": "90-auto-compact",
     "summary": {
-      "en": "Signal native Codex auto-compaction at 90 assistant/tool history rounds for the Xingchi API.",
-      "zh": "星驰 API 达到 90 个助手/工具历史轮次后发送 Codex 原生自动压缩信号。"
+      "en": "Signal native Codex auto-compaction at 90 assistant/tool history rounds for four API providers.",
+      "zh": "四个 API 站点达到 90 个助手/工具历史轮次后发送 Codex 原生自动压缩信号。"
     },
     "middleware": "./src/guard.middleware.js",
     "hooks": "./src/progress.hooks.js",
     "page": {
-      "title": "Xingchi Sessions",
+      "title": "API Sessions",
       "titles": {
-        "zh": "星驰会话轮次"
+        "zh": "API 会话轮次"
       },
       "file": "ui/panel.html",
       "service": {
@@ -56,16 +59,21 @@
     "panels": [
       {
         "slot": "settings",
-        "title": "Xingchi Sessions",
+        "title": "API Sessions",
         "titles": {
-          "zh": "星驰会话轮次"
+          "zh": "API 会话轮次"
         },
         "file": "ui/panel.html"
       }
     ],
     "options": {
       "enabled": true,
-      "apiUrl": "https://api.xingchiapi.com/v1",
+      "apiUrls": [
+        "https://api.xingchiapi.com",
+        "https://sub.omniai.cc",
+        "https://apikey.casa",
+        "https://ai.chatflowsai.com"
+      ],
       "agents": [
         "codex"
       ],

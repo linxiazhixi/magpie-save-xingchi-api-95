@@ -4,7 +4,7 @@
 
 在 GitHub 创建公开空仓库，例如 `magpie-xingchi-90-autocompact`。仓库根目录直接放置本项目的 `package.json`、`src/`、说明文档和许可证。
 
-当前项目从参考仓库克隆而来，`origin` 仍指向原作者。先核实地址，再改成自己的新仓库。
+当前 GitHub 仓库 slug 为 `magpie-xingchi-90-autocompact`，新版插件名称为 `90-auto-compact`。更改插件身份不需要更改 GitHub 仓库来源。
 
 以下命令由发布者在确认仓库归属和公开内容后执行。把 `YOUR_NAME` 替换为 GitHub 用户名。
 
@@ -37,14 +37,14 @@ magpie plugin add github:YOUR_NAME/magpie-xingchi-90-autocompact
 
 仓库代码即可安装，npm 发布和 GitHub Release 都不是这个安装方式的前提。若要固定某个 Git ref，可以在来源后加 `#v0.1.0` 或提交号，前提是仓库存在该 ref。
 
-v0.2.3 安装后默认启用，达到 90 轮后发送 950001 tokens 压缩信号，并在面板端口占用时继续加载压缩中间件。若一轮响应中包含工具调用，会等工具链完成后发送信号。下面的 Options 命令仅在需要覆盖默认值时执行。
+v0.3.0 安装后默认启用四个站点，达到 90 轮后发送 950001 tokens 压缩信号，并在面板端口占用时继续加载压缩中间件。若响应中包含工具调用，会等工具链完成后发送信号。下面的 Options 命令仅在需要覆盖默认值时执行。
 
 ```powershell
-magpie plugin options github:YOUR_NAME/magpie-xingchi-90-autocompact '{"enabled":true,"apiUrl":"https://api.xingchiapi.com/v1","roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options github:YOUR_NAME/magpie-xingchi-90-autocompact '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
 magpie plugin list --json
 ```
 
-界面中应看到 `magpie-xingchi-90-autocompact` 和 `onProvider`、`onEvent`、`onResponse`。旧版轮次保护插件若同时作用于这条请求，应在启用新版前停用。
+界面中应看到 `90-auto-compact` 和 `onProvider`、`onEvent`、`onResponse`。安装新版后检查旧插件是否仍启用，避免两份轮次保护插件重复发送信号。面板数据仍沿用 `xingchi-api-95/progress.json`，旧记录按星驰来源读取。插件身份已更改，Magpie 会将新版作为新条目显示，旧条目需在新版确认正常后停用。
 
 ## 后续更新
 

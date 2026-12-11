@@ -2,6 +2,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { createProgressStore } from "./progress-store.js";
+import { API_SITES } from "./policy.js";
 
 let active;
 
@@ -39,7 +40,7 @@ export function createDashboardHost(input = {}, options = {}, { retryDelayMs = 1
             "Referrer-Policy": "no-referrer",
             "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *",
           };
-          if (url.pathname === "/api/sessions" || /^\/api\/sessions\/[^/]+$/.test(url.pathname)) {
+          if (url.pathname === "/api/sessions" || /^\/api\/sessions\/[^/]+(?:\/[^/]+)?$/.test(url.pathname)) {
             const origin = request.headers.get("origin");
             if (origin && origin !== "null" && origin !== url.origin) return new Response("Forbidden", { status: 403 });
             if (origin) headers["Access-Control-Allow-Origin"] = origin;
@@ -64,15 +65,19 @@ export function createDashboardHost(input = {}, options = {}, { retryDelayMs = 1
                 return Response.json({ error: "暂时无法核对本机会话；没有清理任何记录。" }, { status: 503, headers });
               }
             }
-            const match = /^\/api\/sessions\/([^/]+)$/.exec(url.pathname);
+            const match = /^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname);
             if (match && request.method === "DELETE") {
+              let siteId = match[2] ? match[1] : "xingchi";
+              const rawId = match[2] || match[1];
               let id;
-              try { id = decodeURIComponent(match[1]); } catch { /* rejected below */ }
-              if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/.test(id)) {
+              try { siteId = decodeURIComponent(siteId); id = decodeURIComponent(rawId); }
+              catch { /* rejected below */ }
+              if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/.test(id) ||
+                  !API_SITES.some(site => site.id === siteId)) {
                 return Response.json({ error: "无效的会话 ID。" }, { status: 400, headers });
               }
               try {
-                return Response.json(await store.remove(id), { headers });
+                return Response.json(await store.remove(id, siteId), { headers });
               } catch {
                 return Response.json({ error: "无法保存面板记录，移除失败。" }, { status: 503, headers });
               }

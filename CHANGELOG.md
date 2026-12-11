@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Rename the package and plugin to `90-auto-compact`.
+- Apply the 90-round guard to Xingchi, OmniAI, APIKey Casa and ChatflowsAI, with tool-call deferral on every site.
+- Use `https://api.xingchiapi.com` without `/v1` in the defaults.
+- Show all four API sites in the dashboard with site filters, counts and separate progress for each site/session pair.
+- Keep legacy Xingchi progress data and panel cleanup/removal behavior compatible.
+
 ## 0.2.5
 
 - Add cleanup beside Refresh for deleted and unmatched local session records.

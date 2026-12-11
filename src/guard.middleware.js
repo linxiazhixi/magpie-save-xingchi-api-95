@@ -1,14 +1,13 @@
-import { compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "./policy.js";
+import { apiSite, compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "./policy.js";
 
 export const events = ["response.completed"];
 
 function markFor(body, ctx, options) {
-  // Each provider attempt gets checked independently. Only the matching
-  // Xingchi attempt should be allowed to signal compaction on its reply.
+  // Each provider attempt gets checked independently against the supported API sites.
   ctx.state.contextGuard = undefined;
   if (!matchesApi(body, ctx, options) || compacting(body, ctx, options)) return;
   const requests = historyReplies(body) + 1;
-  const guard = { requests, trigger: requests >= options.roundLimit };
+  const guard = { requests, trigger: requests >= options.roundLimit, siteId: apiSite(ctx.provider?.origin, options.apiUrls).id };
   ctx.state.contextGuard = guard;
   return guard;
 }
@@ -33,6 +32,7 @@ function annotate(response, ctx) {
   if (!guard || !signalTokens || response?.status !== "completed" || !response.usage) return;
   response.usage.x_magpie_xingchi_progress = {
     version: 1,
+    siteId: guard.siteId,
     rounds: guard.requests,
     limit: optionsOf(ctx.options).roundLimit,
     signalSent: false,

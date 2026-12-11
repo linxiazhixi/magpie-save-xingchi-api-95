@@ -1,8 +1,8 @@
 # Verification
 
-Date: 2026-12-09, Asia/Shanghai.
+Date: 2026-12-11, Asia/Shanghai.
 
-The package was loaded by an isolated Windows Magpie `0.1.5959` instance. An executable copy, temporary HOME/XDG directories and loopback upstreams kept validation separate from the user's active installation.
+The package was loaded by an isolated Windows Magpie `0.1.6133` instance. An executable copy, temporary HOME/XDG directories and loopback upstreams kept validation separate from the user's active installation.
 
 ## Checks
 
@@ -26,7 +26,7 @@ The package was loaded by an isolated Windows Magpie `0.1.5959` instance. An exe
 
 The isolated host initially exposed a runtime mismatch: its middleware runtime had no global `URL` constructor, although Node tests passed. Origin normalization now uses plain JavaScript compatible with the tested host. No Node API or process-global counter is used in the middleware.
 
-The mock upstream received `client_metadata["x-codex-window-id"]` in this direct Responses route. This demonstrates that a server can read the field when it is forwarded, but does not establish whether Xingchi uses it for counting.
+The mock upstream received `client_metadata["x-codex-window-id"]` in this direct Responses route. This demonstrates that a server can read the field when it is forwarded, but does not establish whether a provider uses it for counting.
 
 ## Reproduce
 
@@ -36,7 +36,7 @@ Python 3.12+ and npm are needed by the verification script.
 python scripts/verify-magpie.py --binary "D:\magpie\magpie.exe" --bun "C:\Users\35397\.bun\bin\bun.exe"
 ```
 
-Reports are written under ignored `evidence/`. The script substitutes a local API origin for the real Xingchi origin. It performs requests with synthetic histories, rather than 190 live provider calls.
+Reports are written under ignored `evidence/`. The script substitutes four local API origins for the providers. It performs requests with synthetic histories, rather than live provider calls.
 
 Version 0.1.1 was also checked using only an API-origin override. Enablement,
 the then-current round limit, the 1,000,000-token capacity preset and the
@@ -73,6 +73,12 @@ Version 0.2.5 adds cleanup beside Refresh and panel-only row deletion. Tests
 exercise the actual inline button handlers, authenticated mutations, cleanup
 of pending records, retention of active and archived sessions, failure without
 data loss, and restoration of a removed session at its current history count.
+
+Version 0.3.0 adds the four-site matcher, per-site/session progress and
+site filters. Node tests passed 24 cases; Bun panel tests passed 10. The
+isolated Magpie `0.1.6133` run passed 30 checks, including 89/90 boundaries,
+tool-call deferral for all sites, same-conversation site separation, row
+restoration and unmatched-record cleanup.
 
 ## Limits
 

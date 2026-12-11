@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { apiOrigin, compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "../src/policy.js";
+import { API_SITES, apiOrigin, apiSite, compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "../src/policy.js";
 import { onProvider, onEvent as completedEvent, onResponse } from "../src/guard.middleware.js";
 
 function onEvent(event, ctx) {
@@ -10,7 +10,7 @@ function onEvent(event, ctx) {
 
 const options = optionsOf({
   enabled: true,
-  apiUrl: "https://api.xingchiapi.com/v1",
+  apiUrls: API_SITES.map(site => site.url),
   agents: ["codex"],
   protocols: ["responses"],
   roundLimit: 3,
@@ -39,18 +39,23 @@ function completed() {
   return { type: "response.completed", response: { status: "completed", usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } } };
 }
 
-test("defaults enable Xingchi protection without saved options and allow explicit overrides", () => {
+test("defaults enable all four API sites at 90 rounds and allow explicit overrides", () => {
   assert.equal(optionsOf().enabled, true);
   assert.equal(optionsOf().contextWindowTokens, 1000000);
   assert.equal(compactionSignalTokens(), 950001);
   assert.equal(optionsOf({ enabled: false }).enabled, false);
   assert.equal(optionsOf({ contextWindowTokens: 0 }).contextWindowTokens, 0);
   assert.equal(optionsOf().roundLimit, 90);
-  assert.equal(optionsOf().apiUrl, "https://api.xingchiapi.com/v1");
+  assert.deepEqual(optionsOf().apiUrls, API_SITES.map(site => site.url));
   assert.equal(apiOrigin("https://api.xingchiapi.com/v1"), "https://api.xingchiapi.com");
   assert.equal(apiOrigin("https://api.xingchiapi.com:443/v1/"), "https://api.xingchiapi.com");
   assert.equal(apiOrigin("https://api.xingchiapi.com.evil.test/v1"), "https://api.xingchiapi.com.evil.test");
   assert.equal(apiOrigin("not a URL"), "");
+  for (const site of API_SITES) {
+    assert.equal(apiSite(site.url)?.id, site.id);
+    assert.equal(matchesApi(request(), ctx({ provider: { origin: site.url } }), undefined), true, site.id);
+  }
+  assert.equal(apiSite("https://api.xingchiapi.com/v1")?.id, "xingchi");
   assert.equal(matchesApi(request(), ctx({ options: undefined }), undefined), true);
   assert.equal(matchesApi(request(), ctx(), { enabled: false }), false);
   assert.equal(matchesApi(request(), ctx({ provider: { origin: "https://other.example" } }), options), false);
@@ -63,13 +68,19 @@ test("defaults enable Xingchi protection without saved options and allow explici
 test("installed package defaults and runtime defaults agree at the 90-round boundary", async () => {
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(manifest.name, "90-auto-compact");
+  assert.equal(manifest.magpie.name, "90-auto-compact");
   assert.deepEqual(optionsOf(manifest.magpie.options), optionsOf());
   for (const savedOptions of [undefined, manifest.magpie.options]) {
-    const c = ctx({ options: savedOptions });
-    onProvider(request(88), c);
-    assert.equal(onEvent(completed(), c), undefined);
-    onProvider(request(89), c);
-    assert.equal(onEvent(completed(), c).response.usage.total_tokens, 950001);
+    for (const site of API_SITES) {
+      const c = ctx({ options: savedOptions, provider: { origin: site.url } });
+      onProvider(request(88), c);
+      assert.equal(onEvent(completed(), c), undefined, site.id);
+      onProvider(request(89), c);
+      const result = onEvent(completed(), c);
+      assert.equal(result.response.usage.total_tokens, 950001, site.id);
+      assert.equal(result.response.usage.x_magpie_xingchi_progress.siteId, site.id);
+    }
   }
 });
 
@@ -79,7 +90,7 @@ test("matched responses expose the same round count to the panel below the limit
   const event = completed();
   assert.equal(completedEvent(event, c), event);
   assert.deepEqual(event.response.usage.x_magpie_xingchi_progress, {
-    version: 1, rounds: 1, limit: 3, signalSent: false,
+    version: 1, siteId: "xingchi", rounds: 1, limit: 3, signalSent: false,
   });
   assert.equal(event.response.usage.total_tokens, 12);
 });
@@ -139,7 +150,7 @@ test("provider hook counts the matched API and leaves request content unchanged"
   const c = ctx();
   assert.equal(onProvider(body, c), body);
   assert.deepEqual(body, before);
-  assert.deepEqual(c.state.contextGuard, { requests: 3, trigger: true });
+  assert.deepEqual(c.state.contextGuard, { requests: 3, trigger: true, siteId: "xingchi" });
   assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
 });
 
@@ -222,6 +233,39 @@ test("a fallback to an unrelated origin clears the previous attempt's signal", (
   onProvider(request(2), c);
   assert.equal(c.state.contextGuard, undefined);
   assert.equal(onEvent(completed(), c), undefined);
+});
+
+test("four sites defer signals until tools finish and keep the final provider identity", () => {
+  const c = ctx({ options:undefined });
+  for (const site of API_SITES) {
+    c.provider = { origin:site.url };
+    onProvider(request(89), c);
+    const tools = completed();
+    tools.response.output = [{ type:"function_call", call_id:"lookup" }];
+    completedEvent(tools, c);
+    assert.equal(tools.response.usage.total_tokens, 12, site.id);
+    assert.equal(tools.response.usage.x_magpie_xingchi_progress.siteId, site.id);
+    assert.equal(tools.response.usage.x_magpie_xingchi_progress.signalSent, false);
+    onProvider(request(93), c);
+    const final = onEvent(completed(), c);
+    assert.equal(final.response.usage.total_tokens, 950001, site.id);
+    assert.equal(final.response.usage.x_magpie_xingchi_progress.siteId, site.id);
+    onProvider(request(0), c);
+    assert.equal(onEvent(completed(), c), undefined, `${site.id} shortened history`);
+  }
+  c.provider = { origin:"https://ai.chatflowsai.com.evil.example" };
+  onProvider(request(100), c);
+  assert.equal(c.state.contextGuard, undefined);
+});
+
+test("legacy saved Xingchi options retain the four sites and 90-round defaults", () => {
+  const legacy = { apiUrl:"https://api.xingchiapi.com/v1", roundLimit:90, panelPort:3499 };
+  assert.deepEqual(optionsOf(legacy).apiUrls, optionsOf().apiUrls);
+  assert.equal(optionsOf(legacy).roundLimit, 90);
+  for (const site of API_SITES) {
+    assert.equal(matchesApi(request(), ctx({ provider:{ origin:site.url } }), legacy), true);
+    assert.equal(matchesApi(request(), ctx({ provider:{ origin:`${site.url}.evil.example` } }), legacy), false);
+  }
 });
 
 test("JSON response hook signals only successful completed responses", () => {
