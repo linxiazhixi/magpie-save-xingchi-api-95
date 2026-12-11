@@ -1,6 +1,6 @@
 {
   "name": "90-auto-compact",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Signal native Codex auto-compaction every 90 response rounds across four API providers.",
   "type": "module",
   "main": "./src/plugin-host.js",
@@ -82,7 +82,6 @@
       ],
       "roundLimit": 90,
       "contextWindowTokens": 1000000,
-      "compactionRatio": 0.95,
       "panelPort": 3499,
       "compactionPrompt": "You are performing a CONTEXT CHECKPOINT COMPACTION."
     }

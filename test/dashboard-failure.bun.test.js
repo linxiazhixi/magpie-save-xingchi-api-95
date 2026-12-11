@@ -22,7 +22,7 @@ test("occupied dashboard port leaves plugin startup and compaction guard working
     onProvider({ input: Array.from({ length: 89 }, () => ({ role: "assistant", content: "OK" })) }, ctx);
     const event = { type: "response.completed", response: { status: "completed",
       usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } } };
-    expect(onEvent(event, ctx).response.usage.total_tokens).toBe(950001);
+    expect(onEvent(event, ctx).response.usage.total_tokens).toBe(10000000);
     expect(event.response.usage.x_magpie_xingchi_progress.limit).toBe(90);
   } finally {
     dashboardHost().close();

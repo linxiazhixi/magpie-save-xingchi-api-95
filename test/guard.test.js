@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { API_SITES, apiOrigin, apiSite, compacting, compactionSignalTokens, historyReplies, matchesApi, optionsOf } from "../src/policy.js";
+import { API_SITES, apiOrigin, apiSite, compacting, compactionSignalTokens, COMPACTION_SIGNAL_TOKENS, historyReplies, matchesApi, optionsOf } from "../src/policy.js";
 import { onProvider, onEvent as completedEvent, onResponse } from "../src/guard.middleware.js";
 
 function onEvent(event, ctx) {
@@ -42,7 +42,7 @@ function completed() {
 test("defaults enable all four API sites at 90 rounds and allow explicit overrides", () => {
   assert.equal(optionsOf().enabled, true);
   assert.equal(optionsOf().contextWindowTokens, 1000000);
-  assert.equal(compactionSignalTokens(), 950001);
+  assert.equal(compactionSignalTokens(), 10000000);
   assert.equal(optionsOf({ enabled: false }).enabled, false);
   assert.equal(optionsOf({ contextWindowTokens: 0 }).contextWindowTokens, 0);
   assert.equal(optionsOf().roundLimit, 90);
@@ -78,7 +78,7 @@ test("installed package defaults and runtime defaults agree at the 90-round boun
       assert.equal(onEvent(completed(), c), undefined, site.id);
       onProvider(request(89), c);
       const result = onEvent(completed(), c);
-      assert.equal(result.response.usage.total_tokens, 950001, site.id);
+      assert.equal(result.response.usage.total_tokens, 10000000, site.id);
       assert.equal(result.response.usage.x_magpie_xingchi_progress.siteId, site.id);
     }
   }
@@ -122,7 +122,7 @@ test("90-round signal waits until tool-call continuations finish", () => {
   const finalEvent = completed();
   assert.equal(finalEvent.response.usage.x_magpie_xingchi_progress, undefined);
   assert.equal(completedEvent(finalEvent, finalCtx), finalEvent);
-  assert.equal(finalEvent.response.usage.total_tokens, 901);
+  assert.equal(finalEvent.response.usage.total_tokens, 10000000);
   assert.equal(finalEvent.response.usage.x_magpie_xingchi_progress.rounds, 91);
   assert.equal(finalEvent.response.usage.x_magpie_xingchi_progress.signalSent, true);
 });
@@ -151,7 +151,7 @@ test("provider hook counts the matched API and leaves request content unchanged"
   assert.equal(onProvider(body, c), body);
   assert.deepEqual(body, before);
   assert.deepEqual(c.state.contextGuard, { requests: 3, trigger: true, siteId: "xingchi" });
-  assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
+  assert.equal(onEvent(completed(), c).response.usage.total_tokens, 10000000);
 });
 
 test("only the matched origin gets counted and a 90-request cycle repeats after compaction", () => {
@@ -219,7 +219,7 @@ test("history-based counting remains isolated without session identifiers", () =
   c.options = { ...options, roundLimit: 90 };
   assert.equal(onProvider(body, c), body);
   assert.equal(c.state.contextGuard.requests, 90);
-  assert.equal(onEvent(completed(), c).response.usage.total_tokens, 901);
+  assert.equal(onEvent(completed(), c).response.usage.total_tokens, 10000000);
   onProvider({ model: "anything", input: [] }, c);
   assert.equal(c.state.contextGuard.requests, 1);
   assert.equal(onEvent(completed(), c), undefined);
@@ -248,7 +248,7 @@ test("four sites defer signals until tools finish and keep the final provider id
     assert.equal(tools.response.usage.x_magpie_xingchi_progress.signalSent, false);
     onProvider(request(93), c);
     const final = onEvent(completed(), c);
-    assert.equal(final.response.usage.total_tokens, 950001, site.id);
+    assert.equal(final.response.usage.total_tokens, 10000000, site.id);
     assert.equal(final.response.usage.x_magpie_xingchi_progress.siteId, site.id);
     onProvider(request(0), c);
     assert.equal(onEvent(completed(), c), undefined, `${site.id} shortened history`);
@@ -268,13 +268,33 @@ test("legacy saved Xingchi options retain the four sites and 90-round defaults",
   }
 });
 
+test("ten-million signal ignores saved capacity ratios and preserves real usage", () => {
+  for (const site of API_SITES) {
+    const c = ctx({ options: { contextWindowTokens:1000000, compactionRatio:0.95 },
+      provider: { origin:site.url } });
+    onProvider(request(89), c);
+    const event = completed();
+    completedEvent(event, c);
+    assert.equal(event.response.usage.total_tokens, 10000000);
+    assert.equal(event.response.usage.input_tokens, 10);
+    assert.equal(event.response.usage.output_tokens, 2);
+    assert.equal(event.response.usage.x_magpie_context_guard.actual_total_tokens, 12);
+    assert.equal(event.response.usage.x_magpie_context_guard.compaction_signal_tokens, 10000000);
+    const alreadyHigher = completed();
+    alreadyHigher.response.usage.total_tokens = 12000000;
+    completedEvent(alreadyHigher, c);
+    assert.equal(alreadyHigher.response.usage.total_tokens, 12000000);
+  }
+  assert.equal(compactionSignalTokens({ contextWindowTokens:0 }), 0);
+});
+
 test("JSON response hook signals only successful completed responses", () => {
   const c = ctx({ status: 200, state: { contextGuard: { requests: 3, trigger: true } } });
   const response = completed().response;
   assert.equal(onResponse(response, c), response);
-  assert.equal(response.usage.total_tokens, 901);
+  assert.equal(response.usage.total_tokens, 10000000);
   assert.equal(onResponse(completed().response, { ...c, status: 400 }), undefined);
   const noContext = { ...c, options: { ...options, contextWindowTokens: 0 } };
   assert.equal(onResponse(completed().response, noContext), undefined);
-  assert.equal(compactionSignalTokens(options), 901);
+  assert.equal(compactionSignalTokens(options), COMPACTION_SIGNAL_TOKENS);
 });

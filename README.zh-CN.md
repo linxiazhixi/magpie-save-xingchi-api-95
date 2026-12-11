@@ -2,7 +2,7 @@
 
 当 Magpie 实际选中的上游 API 来源匹配星驰、OmniAI、APIKey Casa、ChatflowsAI 四个站点之一时，在 Codex Responses 会话每个上下文窗口达到 90 个助手/工具响应轮次后发送原生自动压缩信号。星驰地址为 `https://api.xingchiapi.com`，不带 `/v1`。压缩请求本身不计入轮次；压缩后从新上下文窗口重新计数。
 
-插件按四个上游 API 来源识别，不依赖模型名称。默认启用，预设 90 轮、100 万 tokens 容量和 950001 tokens 压缩信号。Codex 会在下一个 turn 边界根据自身配置执行原生压缩。
+插件按四个上游 API 来源识别，不依赖模型名称。默认启用，达到 90 轮时报告 `usage.total_tokens = 10000000`，作为 Codex 原生压缩信号。这个数值只是用量信号，不代表实际发送了 1000 万 tokens 的上下文或请求内容。Codex 会在下一个 turn 边界根据自身配置执行原生压缩。
 
 ## API 匹配方式
 
@@ -26,17 +26,17 @@ magpie plugin add "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xin
   "protocols": ["responses"],
   "roundLimit": 90,
   "contextWindowTokens": 1000000,
-  "compactionRatio": 0.95
+  "panelPort": 3499
 }
 ```
 
 可选的 Magpie CLI 覆盖命令如下：
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"panelPort":3499}'
 ```
 
-确保 `floor(contextWindowTokens × compactionRatio) + 1` 高于 Codex 实际采用的自动压缩阈值。示例 `1000000` 与 `0.95` 会发出 `950001` tokens，高于当前的 `700000` 阈值。插件只修改发给 Codex 的完成回复 `usage.total_tokens` 作为信号，不改写上游请求或生成内容；Codex 会在下一个 turn 边界执行原生压缩。
+第 90 轮时，插件将完成回复的 `usage.total_tokens` 报告为 `10000000`。旧版保存的 `contextWindowTokens` / `compactionRatio` 不会降低这个值；请求正文、回复内容以及真实的 `input_tokens`、`output_tokens` 不变。为兼容旧配置，`contextWindowTokens: 0` 仍会关闭信号；其他正数只表示启用，不决定信号值。Codex 会在下一个 turn 边界执行原生压缩。
 
 如果旧的 `magpie-save-xingchi-100` 也已启用，请先关闭它，避免两套插件重复触发压缩。
 
@@ -75,14 +75,14 @@ npm run pack:check
 | `agents` | `["codex"]` | 默认只匹配 Codex |
 | `protocols` | `["responses"]` | 默认只匹配 Responses |
 | `roundLimit` | `90` | 每个压缩后上下文窗口的响应轮次阈值 |
-| `contextWindowTokens` | `1000000` | 预设容量，用于计算客户端压缩信号 |
-| `compactionRatio` | `0.95` | 客户端压缩信号比例 |
+| `contextWindowTokens` | `1000000` | 兼容旧配置；设为 `0` 会关闭信号，正数不改变 10000000 的信号值 |
+| `compactionRatio` | 旧配置 | 仅为兼容保留，不再改变 10000000 的固定信号值 |
 | `compactionPrompt` | Codex 默认压缩提示 | 识别并排除已发出的原生压缩请求 |
 | `panelPort` | `3499` | 本机面板服务端口，端口冲突时可调整 |
 
 压缩中间件检查请求历史和完成回复。面板回调仅持久化 API 站点 ID、session ID、名称、rollout 路径、轮数、阈值、信号状态和时间，保存在 Magpie 数据目录的 `xingchi-api-95/progress.json`，最多保留 512 条。它不保存消息正文或 API Key。只读会话目录和数据库用于核对名称及删除状态。页面服务仅监听本机回环地址，并要求临时令牌读取会话列表。
 
-任一站点达到 90 轮时默认把发给 Codex 的 `usage.total_tokens` 提高到 950001，并把原值保存在 `usage.x_magpie_context_guard.actual_total_tokens`，输入和输出 token 字段保持上游值。达到阈值的回复若还有工具调用，会推迟到最终回复再发信号。匹配请求还包含 `usage.x_magpie_xingchi_progress` 和站点 ID，供宿主回调读取面板数据。
+任一站点达到 90 轮时把发给 Codex 的 `usage.total_tokens` 报告为 10000000，并把原值保存在 `usage.x_magpie_context_guard.actual_total_tokens`，输入和输出 token 字段保持上游值。不会实际附加 1000 万 tokens 的上下文。达到阈值的回复若还有工具调用，会推迟到最终回复再发信号。匹配请求还包含 `usage.x_magpie_xingchi_progress` 和站点 ID，供宿主回调读取面板数据。
 
 ## GitHub 发布与安装
 

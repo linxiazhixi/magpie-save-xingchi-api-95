@@ -234,7 +234,7 @@ def main():
         send("Session A at 50", 50, "A")
         send("Session B at 45", 45, "B")
         send("Session A at 89", 89, "A")
-        send("Session A at 90 streaming", 90, "A", stream=True, expected=950001)
+        send("Session A at 90 streaming", 90, "A", stream=True, expected=10000000)
         # Exercise the real Bun completion hook and local dashboard service.
         panel_url = f"http://127.0.0.1:{panel_port}/"
         import re
@@ -278,7 +278,7 @@ def main():
         send("Native compact excluded", 91, "A", compact=True)
         send("First request after compact", 1, "A")
         send("Second cycle at 89", 89, "A")
-        send("Second cycle at 90 JSON", 90, "A", expected=950001)
+        send("Second cycle at 90 JSON", 90, "A", expected=10000000)
         send("Second recovery", 1, "A")
         send("Unrelated API at 90", 90, "C", model="other/test-model")
         wait_panel(lambda s: any(r["id"] == "A" and r["rounds"] == 1 for r in s["sessions"]))
@@ -289,11 +289,11 @@ def main():
         checks.append({"name": "Deleted Codex catalog row disappears despite orphan rollout"})
 
         for site_id in ["omniai", "apikey-casa", "chatflowsai"]:
-            for rounds, expected in [(89, 12), (90, 950001)]:
+            for rounds, expected in [(89, 12), (90, 10000000)]:
                 reply = send(f"{site_id} at {rounds}", rounds, "A", model=f"{site_id}/test-model", expected=expected)
                 assert reply["usage"]["x_magpie_xingchi_progress"]["siteId"] == site_id, reply
             send(f"{site_id} tool at 90 defers signal", 90, "A", model=f"{site_id}/test-model", tool=True)
-            send(f"{site_id} final at 91 signals", 91, "A", model=f"{site_id}/test-model", expected=950001)
+            send(f"{site_id} final at 91 signals", 91, "A", model=f"{site_id}/test-model", expected=10000000)
         snapshot = wait_panel(lambda s: len(s["sessions"]) == 4)
         assert {s["siteId"]: s["rounds"] for s in snapshot["sessions"]} == {
             "xingchi": 1, "omniai": 91, "apikey-casa": 91, "chatflowsai": 91,

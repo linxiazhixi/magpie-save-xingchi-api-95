@@ -2,7 +2,7 @@
 
 Signal native Codex compaction every 90 assistant/tool response rounds in each context window for Xingchi, OmniAI, APIKey Casa, or ChatflowsAI. Xingchi's origin is `https://api.xingchiapi.com` with no `/v1` suffix. Compaction requests are excluded from the count. After compaction, the new context window starts a fresh cycle.
 
-The plugin matches these API origins: `https://api.xingchiapi.com`, `https://sub.omniai.cc`, `https://apikey.casa`, and `https://ai.chatflowsai.com`. The default is enabled, with a 90-round limit, a 1,000,000-token capacity preset and a 950,001-token compaction signal. Codex performs native compaction at its next turn boundary, subject to its own settings and provider behavior.
+The plugin matches these API origins: `https://api.xingchiapi.com`, `https://sub.omniai.cc`, `https://apikey.casa`, and `https://ai.chatflowsai.com`. The default is enabled, with a 90-round limit. At the threshold it reports `usage.total_tokens = 10000000` to signal native Codex compaction; that value does not represent a 10-million-token prompt or request body. Codex performs native compaction at its next turn boundary, subject to its own settings and provider behavior.
 
 ## API matching
 
@@ -26,17 +26,17 @@ The new Magpie plugin identity is `90-auto-compact`. After installing and verify
   "protocols": ["responses"],
   "roundLimit": 90,
   "contextWindowTokens": 1000000,
-  "compactionRatio": 0.95
+  "panelPort": 3499
 }
 ```
 
 To set options with the Magpie CLI:
 
 ```powershell
-magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options "C:\Users\35397\Desktop\codex-work\01-projects\magpie-save-xingchi-api-95" '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"agents":["codex"],"protocols":["responses"],"roundLimit":90,"contextWindowTokens":1000000,"panelPort":3499}'
 ```
 
-Ensure `floor(contextWindowTokens × compactionRatio) + 1` is above Codex's effective auto-compaction threshold. The example `1000000` and `0.95` produce `950001`, above the active Codex threshold of `700000`. The plugin changes the completion's reported `usage.total_tokens` to send the signal; it does not rewrite the upstream request or generated response. Codex runs native compaction at the next turn boundary.
+At round 90, the plugin sets the completed response's reported `usage.total_tokens` to `10000000` as the signal; saved capacity/ratio values do not reduce it. The actual request, response content, `input_tokens`, and `output_tokens` remain unchanged. `contextWindowTokens: 0` still disables the signal for compatibility. Codex runs native compaction at the next turn boundary.
 
 Disable the older `magpie-save-xingchi-100` plugin if it is also enabled, to avoid duplicate compaction signals.
 
@@ -75,14 +75,14 @@ Local tests verify every site's 89/90 boundary, tool-call deferral, independent 
 | `agents` | `["codex"]` | Only Codex is matched by default. |
 | `protocols` | `["responses"]` | Only Responses is matched by default. |
 | `roundLimit` | `90` | Response round threshold for each post-compaction window. |
-| `contextWindowTokens` | `1000000` | Capacity preset used to calculate the client signal. |
-| `compactionRatio` | `0.95` | Ratio used to create the client-side compaction signal. |
+| `contextWindowTokens` | `1000000` | Must be nonzero to enable the signal; `0` disables it. The value does not control the reported 10,000,000-token signal. |
+| `compactionRatio` | legacy | Accepted for compatibility; no longer changes the fixed 10,000,000-token signal. |
 | `compactionPrompt` | Codex default prompt | Identifies native compaction requests so they are excluded from counting. |
 | `panelPort` | `3499` | Loopback dashboard service port. |
 
 The middleware examines request history and replies. The dashboard persists only session ID, title, rollout path, counts, signal state and timestamps in `<Magpie data>/xingchi-api-95/progress.json`, capped at 512 entries. Message bodies and API keys are not persisted. The local catalog and rollout paths are read to match titles and deletions. Its token-protected service listens only on loopback.
 
-At 90 rounds the middleware raises client-visible `usage.total_tokens` to 950001 by default, records the original under `usage.x_magpie_context_guard.actual_total_tokens`, and preserves the input/output fields. If that response contains tool calls, the middleware waits until the final response before sending the signal. Matched replies also carry `usage.x_magpie_xingchi_progress` for the completion observer.
+At 90 rounds the middleware reports `usage.total_tokens = 10000000`, records the original total under `usage.x_magpie_context_guard.actual_total_tokens`, and preserves the input/output fields. This is a usage signal only; it does not add context tokens to the request. If that response contains tool calls, the middleware waits until the final response before sending the signal. Matched replies also carry `usage.x_magpie_xingchi_progress` for the completion observer.
 
 ## GitHub distribution
 

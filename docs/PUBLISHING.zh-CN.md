@@ -37,10 +37,10 @@ magpie plugin add github:YOUR_NAME/magpie-xingchi-90-autocompact
 
 仓库代码即可安装，npm 发布和 GitHub Release 都不是这个安装方式的前提。若要固定某个 Git ref，可以在来源后加 `#v0.1.0` 或提交号，前提是仓库存在该 ref。
 
-v0.3.0 安装后默认启用四个站点，达到 90 轮后发送 950001 tokens 压缩信号，并在面板端口占用时继续加载压缩中间件。若响应中包含工具调用，会等工具链完成后发送信号。下面的 Options 命令仅在需要覆盖默认值时执行。
+v0.3.1 安装后默认启用四个站点，达到 90 轮后以 `usage.total_tokens = 10000000` 发送压缩信号，并在面板端口占用时继续加载压缩中间件。此数值只是用量信号，不会发送 1000 万 tokens 的上下文。若响应中包含工具调用，会等工具链完成后发送信号。下面的 Options 命令仅在需要覆盖默认值时执行。
 
 ```powershell
-magpie plugin options github:YOUR_NAME/magpie-xingchi-90-autocompact '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"roundLimit":90,"contextWindowTokens":1000000,"compactionRatio":0.95}'
+magpie plugin options github:YOUR_NAME/magpie-xingchi-90-autocompact '{"enabled":true,"apiUrls":["https://api.xingchiapi.com","https://sub.omniai.cc","https://apikey.casa","https://ai.chatflowsai.com"],"roundLimit":90,"contextWindowTokens":1000000}'
 magpie plugin list --json
 ```
 

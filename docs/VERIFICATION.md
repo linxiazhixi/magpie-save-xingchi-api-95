@@ -40,7 +40,7 @@ Reports are written under ignored `evidence/`. The script substitutes four local
 
 Version 0.1.1 was also checked using only an API-origin override. Enablement,
 the then-current round limit, the 1,000,000-token capacity preset and the
-950,001-token signal came from the package defaults. Explicit saved options
+the client-visible token signal came from the package defaults. Explicit saved options
 still override them.
 
 Version 0.2.0 extends the host script to 14 checks and adds the local panel
@@ -79,6 +79,12 @@ site filters. Node tests passed 24 cases; Bun panel tests passed 10. The
 isolated Magpie `0.1.6133` run passed 30 checks, including 89/90 boundaries,
 tool-call deferral for all sites, same-conversation site separation, row
 restoration and unmatched-record cleanup.
+
+Version 0.3.1 fixes the reported compaction signal at 10,000,000 for every
+matched site, including when legacy saved options still contain a 1,000,000
+context preset and old ratio. Tests verify real input/output usage remains
+unchanged and totals already above the signal are preserved. Updated defaults
+and examples no longer advertise a ratio-derived signal.
 
 ## Limits
 

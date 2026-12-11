@@ -16,6 +16,8 @@ export const DEFAULTS = Object.freeze({
   compactionPrompt: "You are performing a CONTEXT CHECKPOINT COMPACTION."
 });
 
+export const COMPACTION_SIGNAL_TOKENS = 10_000_000;
+
 function strings(value, fallback) {
   if (!Array.isArray(value)) return fallback;
   return value.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim());
@@ -118,5 +120,7 @@ export function historyReplies(body) {
 export function compactionSignalTokens(rawOptions) {
   const options = optionsOf(rawOptions);
   if (!options.contextWindowTokens) return 0;
-  return Math.floor(options.contextWindowTokens * options.compactionRatio) + 1;
+  // Keep legacy capacity and ratio settings readable, but do not let old
+  // saved values lower the client-visible compaction signal.
+  return COMPACTION_SIGNAL_TOKENS;
 }

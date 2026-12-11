@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Raise the client-visible compaction signal to 10,000,000 tokens for all four sites at the 90-round boundary.
+- Keep saved capacity/ratio options compatible without letting them reduce the signal; preserve explicit disable behavior.
+- Preserve actual input/output usage and totals already above the signal.
+
 ## 0.3.0
 
 - Rename the package and plugin to `90-auto-compact`.
